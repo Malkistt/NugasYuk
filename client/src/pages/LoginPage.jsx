@@ -9,7 +9,7 @@ import {
   Mail,
   ShieldCheck,
 } from "lucide-react";
-import campusImage from "../assets/hero.png";
+import campusImage from "../assets/campusimage.png";
 import { useAuth } from "../context/AuthContext";
 
 export default function LoginPage() {

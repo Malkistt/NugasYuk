@@ -15,25 +15,39 @@ import { getSystemDateIndonesian } from '../utils/dateHelper';
 import tugasService from '../services/tugasService';
 import { resolveFileUrl } from '../services/api';
 
+const stripUnsafeHtml = (html = '') => {
+  if (!html) return '';
+  return html
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/<(iframe|object|embed|style)[\s\S]*?>[\s\S]*?<\/\1>/gi, '')
+    .replace(/\son\w+="[^"]*"/gi, '')
+    .replace(/\son\w+='[^']*'/gi, '')
+    .replace(/javascript:/gi, '');
+};
+
+const htmlToPlainText = (html = '') => {
+  if (!html) return '';
+  const div = document.createElement('div');
+  div.innerHTML = html;
+  return (div.textContent || div.innerText || '').trim();
+};
+
 const PenilaianTugasDosen = () => {
   const navigate = useNavigate();
   const [systemDate] = useState(() => getSystemDateIndonesian());
 
-  // Filter & Sorting State
   const [activeTab, setActiveTab] = useState('semua');
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortOption, setSortOption] = useState('nama-az'); // 'nama-az', 'nama-za', 'nilai-tinggi', 'nilai-rendah'
+  const [sortOption, setSortOption] = useState('nama-az');
   
-  // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 6; // 6 mahasiswa per halaman
+  const itemsPerPage = 6;
 
   const { id } = useParams();
   const [assignment, setAssignment] = useState(null);
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  // Mahasiswa yang sedang dipilih untuk dinilai
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [gradeInput, setGradeInput] = useState('');
   const [feedbackInput, setFeedbackInput] = useState('');
@@ -58,9 +72,13 @@ const PenilaianTugasDosen = () => {
         if (subRes?.data) {
           setStudents(subRes.data);
           if (subRes.data.length > 0) {
-            setSelectedStudent(subRes.data[0]);
-            setGradeInput(subRes.data[0].nilai !== null ? String(subRes.data[0].nilai) : '');
-            setFeedbackInput(subRes.data[0].feedback || '');
+            const currentMatch = selectedStudent
+              ? subRes.data.find((s) => s.id === selectedStudent.id)
+              : null;
+            const targetStudent = currentMatch || subRes.data[0];
+            setSelectedStudent(targetStudent);
+            setGradeInput(targetStudent.nilai !== null ? String(targetStudent.nilai) : '');
+            setFeedbackInput(targetStudent.feedback || '');
           }
         }
       }
@@ -75,7 +93,6 @@ const PenilaianTugasDosen = () => {
     fetchData();
   }, [id]);
 
-  // 4 Metrik Statistik Penilaian Dinamis
   const totalMhs = assignment?.totalMahasiswa ?? students.length ?? 0;
   const gradedStudents = students.filter((s) => s.nilai !== null && s.nilai !== undefined);
   const tepatCount = students.filter((s) => s.status === 'tepat' || s.statusCode === 'tepat').length;
@@ -141,13 +158,11 @@ const PenilaianTugasDosen = () => {
     }
   };
 
-  // Toggle Sorting Nama (A-Z <-> Z-A)
   const handleToggleSortNama = () => {
     setSortOption(prev => prev === 'nama-az' ? 'nama-za' : 'nama-az');
     setCurrentPage(1);
   };
 
-  // Toggle Sorting Nilai (Semua -> Tertinggi -> Terendah)
   const handleToggleSortNilai = () => {
     setSortOption(prev => {
       if (prev === 'nilai-tinggi') return 'nilai-rendah';
@@ -157,7 +172,6 @@ const PenilaianTugasDosen = () => {
     setCurrentPage(1);
   };
 
-  // Filter & Sort Mahasiswa
   const filteredStudents = students.filter(s => {
     const matchTab = 
       activeTab === 'semua' ? true :
@@ -182,7 +196,6 @@ const PenilaianTugasDosen = () => {
     return 0;
   });
 
-  // Pagination Calculation
   const totalPages = Math.max(1, Math.ceil(filteredStudents.length / itemsPerPage));
   const paginatedStudents = filteredStudents.slice(
     (currentPage - 1) * itemsPerPage,
@@ -193,6 +206,18 @@ const PenilaianTugasDosen = () => {
     setActiveTab(tab);
     setCurrentPage(1);
   };
+
+  const selectedHasFile = Boolean(
+    selectedStudent?.fileUrl ||
+      selectedStudent?.link ||
+      selectedStudent?.fileName ||
+      selectedStudent?.file
+  );
+  const selectedTextRaw = selectedStudent?.catatan || selectedStudent?.teksJawaban || '';
+  const selectedTextPlain = htmlToPlainText(selectedTextRaw);
+  const selectedWordCount = selectedTextPlain
+    ? selectedTextPlain.split(/\s+/).filter(Boolean).length
+    : 0;
 
   return (
     <div className="space-y-6">
@@ -241,7 +266,7 @@ const PenilaianTugasDosen = () => {
         })}
       </div>
 
-      {/* Grid Layout 2 Kolom: Daftar Mahasiswa & Form Penilaian */}
+      {/* Grid Layout 2 Kolom */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
         {/* Kolom Kiri: Pengumpulan Mahasiswa */}
@@ -249,7 +274,6 @@ const PenilaianTugasDosen = () => {
           <div className="bg-white rounded-2xl border border-gray-100 p-5 sm:p-6 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
             <h2 className="text-sm font-bold text-gray-900">Pengumpulan mahasiswa</h2>
 
-            {/* Tabs Filter */}
             <div className="flex items-center gap-6 border-b border-gray-100 text-xs">
               <button 
                 type="button" 
@@ -292,7 +316,6 @@ const PenilaianTugasDosen = () => {
               </button>
             </div>
 
-            {/* Search & Sorting Controls */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
               <div className="relative flex-1">
                 <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -306,7 +329,6 @@ const PenilaianTugasDosen = () => {
               </div>
 
               <div className="flex items-center gap-2">
-                {/* Tombol Sorting Nilai */}
                 <button 
                   type="button" 
                   onClick={handleToggleSortNilai}
@@ -322,7 +344,6 @@ const PenilaianTugasDosen = () => {
                   </span>
                 </button>
 
-                {/* Tombol Sorting Nama */}
                 <button 
                   type="button" 
                   onClick={handleToggleSortNama}
@@ -338,7 +359,6 @@ const PenilaianTugasDosen = () => {
               </div>
             </div>
 
-            {/* Tabel Mahasiswa */}
             <div className="overflow-x-auto pt-1">
               <table className="w-full text-left text-xs min-w-[480px]">
                 <thead>
@@ -398,7 +418,6 @@ const PenilaianTugasDosen = () => {
               </table>
             </div>
 
-            {/* Pagination Bar Fungsional */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-400 pt-3 border-t border-gray-50">
               <p className="text-[11px]">
                 Menampilkan {filteredStudents.length > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0}-{Math.min(currentPage * itemsPerPage, filteredStudents.length)} dari {filteredStudents.length} mahasiswa
@@ -440,7 +459,7 @@ const PenilaianTugasDosen = () => {
           </div>
         </div>
 
-        {/* Kolom Kanan: Detail Berkas Mahasiswa & Form Input Nilai */}
+        {/* Kolom Kanan: Detail Berkas, Teks Mahasiswa & Form Input Nilai */}
         <div className="lg:col-span-5 space-y-6">
           {!selectedStudent ? (
             <div className="bg-white rounded-2xl border border-dashed border-gray-200 p-8 text-center text-xs text-gray-400">
@@ -450,14 +469,13 @@ const PenilaianTugasDosen = () => {
             </div>
           ) : (
             <>
-              {/* Card 1: Pengumpulan Mahasiswa Terpilih */}
-              <div className="bg-white rounded-2xl border border-gray-100 p-5 sm:p-6 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-3.5">
+              <div className="bg-white rounded-2xl border border-gray-100 p-5 sm:p-6 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
                 <div>
                   <h2 className="text-sm font-bold text-gray-900">{selectedStudent.nama || selectedStudent.studentName}</h2>
                   <p className="text-xs text-gray-400 mt-0.5">{selectedStudent.nim} · {selectedStudent.kelas}</p>
                 </div>
 
-                <div className="flex items-center justify-between text-xs pt-1">
+                <div className="flex items-center justify-between text-xs pt-0.5">
                   <span className={`inline-block px-2.5 py-1 rounded-md text-[11px] font-semibold ${
                     selectedStudent.statusCode === 'terlambat'
                       ? 'bg-[#FEF3C7] text-[#D97706]'
@@ -468,52 +486,69 @@ const PenilaianTugasDosen = () => {
                   <span className="text-[11px] text-gray-400">{selectedStudent.submittedAtText || selectedStudent.submittedAt}</span>
                 </div>
 
-                {/* Berkas Pengumpulan */}
-                <div className="p-3 bg-[#f8f9fa] border border-gray-100 rounded-xl flex items-center justify-between">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="p-2 bg-[#EEF2FF] text-[#4F46E5] rounded-lg shrink-0">
-                      <FileText className="w-4 h-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-gray-800 truncate">{selectedStudent.fileName || selectedStudent.file}</p>
-                      <p className="text-[10px] text-gray-400 mt-0.5">{selectedStudent.fileSize || 'Berkas'}</p>
+                {/* Berkas / Tautan Pengumpulan (Jika Ada) */}
+                {selectedHasFile && (
+                  <div className="p-3 bg-[#f8f9fa] border border-gray-100 rounded-xl flex items-center justify-between">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="p-2 bg-[#EEF2FF] text-[#4F46E5] rounded-lg shrink-0">
+                        <FileText className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-gray-800 truncate">{selectedStudent.fileName || selectedStudent.file}</p>
+                        <p className="text-[10px] text-gray-400 mt-0.5">{selectedStudent.fileSize || 'Berkas'}</p>
+                      </div>
                     </div>
+
+                    {(selectedStudent.fileUrl || selectedStudent.link) && (
+                      <div className="flex items-center gap-2 text-xs font-semibold text-[#4F46E5] shrink-0">
+                        <a
+                          href={resolveFileUrl(selectedStudent.fileUrl || selectedStudent.link)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="hover:underline cursor-pointer"
+                        >
+                          Buka
+                        </a>
+                        <span className="text-gray-300">·</span>
+                        <a
+                          href={resolveFileUrl(selectedStudent.fileUrl || selectedStudent.link)}
+                          target="_blank"
+                          rel="noreferrer"
+                          download
+                          className="hover:underline cursor-pointer"
+                        >
+                          Unduh
+                        </a>
+                      </div>
+                    )}
                   </div>
+                )}
 
-                  {(selectedStudent.fileUrl || selectedStudent.link) && (
-                    <div className="flex items-center gap-2 text-xs font-semibold text-[#4F46E5] shrink-0">
-                      <a
-                        href={resolveFileUrl(selectedStudent.fileUrl || selectedStudent.link)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="hover:underline cursor-pointer"
-                      >
-                        Buka
-                      </a>
-                      <span className="text-gray-300">·</span>
-                      <a
-                        href={resolveFileUrl(selectedStudent.fileUrl || selectedStudent.link)}
-                        target="_blank"
-                        rel="noreferrer"
-                        download
-                        className="hover:underline cursor-pointer"
-                      >
-                        Unduh
-                      </a>
+                {/* Teks / Deskripsi Pengumpulan Mahasiswa */}
+                {selectedTextPlain ? (
+                  <div className="bg-gray-50/90 p-3.5 rounded-xl border border-gray-100 space-y-2">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-gray-700">
+                        Teks / deskripsi pengumpulan
+                      </span>
+                      <span className="text-[10px] text-gray-400">
+                        {selectedWordCount} kata
+                      </span>
                     </div>
-                  )}
-                </div>
-
-                {/* Catatan Mahasiswa */}
-                {selectedStudent.catatan && (
-                  <p className="text-[11px] text-gray-500 italic bg-gray-50 p-2.5 rounded-lg border border-gray-100/80">
-                    <span className="font-semibold not-italic text-gray-700">Catatan mahasiswa: </span>
-                    {selectedStudent.catatan}
+                    <div
+                      className="max-h-64 overflow-y-auto text-xs text-gray-700 leading-relaxed [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:text-[#4F46E5] [&_a]:underline [&_b]:font-bold [&_strong]:font-bold [&_i]:italic [&_em]:italic [&_u]:underline"
+                      dangerouslySetInnerHTML={{
+                        __html: stripUnsafeHtml(selectedTextRaw),
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-gray-400 italic">
+                    Mahasiswa tidak menyertakan teks/deskripsi tambahan.
                   </p>
                 )}
               </div>
 
-              {/* Card 2: Form Input Nilai & Feedback */}
               <form onSubmit={handleSaveGrade} className="bg-white rounded-2xl border border-gray-100 p-5 sm:p-6 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
                 <div>
                   <h2 className="text-sm font-bold text-gray-900">Nilai &amp; feedback</h2>
@@ -524,7 +559,6 @@ const PenilaianTugasDosen = () => {
                   </p>
                 </div>
 
-                {/* Input Nilai */}
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-gray-700">Nilai (0–100)</label>
                   <input 
@@ -539,7 +573,6 @@ const PenilaianTugasDosen = () => {
                   />
                 </div>
 
-                {/* Input Feedback */}
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-gray-700">Feedback untuk mahasiswa</label>
                   <textarea 
@@ -551,13 +584,11 @@ const PenilaianTugasDosen = () => {
                   />
                 </div>
 
-                {/* Info Feedback Box */}
                 <div className="bg-[#f8f9fa] border border-gray-100 rounded-xl p-3 flex items-center gap-2.5 text-xs text-gray-500">
                   <Info className="w-4 h-4 text-gray-400 shrink-0" />
                   <span>Feedback akan terlihat setelah nilai diterbitkan.</span>
                 </div>
 
-                {/* Tombol Simpan Nilai */}
                 <button 
                   type="submit"
                   className="w-full flex items-center justify-center gap-2 bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold py-2.5 px-4 rounded-xl shadow-xs transition-colors cursor-pointer"
