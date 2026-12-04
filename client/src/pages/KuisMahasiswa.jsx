@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Search,
@@ -13,63 +13,13 @@ import {
   Maximize2,
   X,
 } from "lucide-react";
-
-const INITIAL_KUIS = [
-  {
-    id: 1,
-    kodeMk: "IF203",
-    mataKuliah: "Basis Data",
-    kelas: "TI-3A",
-    judul: "Kuis Normalisasi",
-    status: "tersedia",
-    tanggalText: "24 Oktober 2026 · 09.00–12.00 WIB",
-    jadwalTimestamp: new Date("2026-10-24T09:00:00").getTime(),
-    jumlahSoal: 5,
-    durasiMenit: 30,
-    totalPoin: 100,
-    kesempatan: "1 kali kesempatan",
-    statusCatatan: "Belum dikerjakan · Tutup hari ini pukul 12.00",
-    hasil: null,
-  },
-  {
-    id: 2,
-    kodeMk: "IF203",
-    mataKuliah: "Basis Data",
-    kelas: "TI-3A",
-    judul: "Kuis Relasi & JOIN",
-    status: "akan_datang",
-    tanggalText: "29 Oktober 2026 · 09.00–12.00 WIB",
-    jadwalTimestamp: new Date("2026-10-29T09:00:00").getTime(),
-    jumlahSoal: 5,
-    durasiMenit: 30,
-    totalPoin: 100,
-    kesempatan: "1 kali kesempatan",
-    statusCatatan: "Dibuka dalam 5 hari · Persiapkan materi JOIN",
-    hasil: null,
-  },
-  {
-    id: 3,
-    kodeMk: "IF203",
-    mataKuliah: "Basis Data",
-    kelas: "TI-3A",
-    judul: "Kuis Dasar SQL",
-    status: "selesai",
-    tanggalText: "22 Oktober 2026 · 09.00–12.00 WIB",
-    jadwalTimestamp: new Date("2026-10-22T09:00:00").getTime(),
-    jumlahSoal: 5,
-    durasiMenit: 30,
-    totalPoin: 100,
-    kesempatan: "Nilai sudah diterbitkan",
-    statusCatatan: "Nilai akhir 90/100 · Dikumpulkan 22 Okt, 09.26 WIB",
-    hasil: {
-      nilai: 90,
-      dikumpulkanAt: "22 Okt, 09.26 WIB",
-    },
-  },
-];
+import { getStudentQuizzes } from "../services/kuisService";
 
 export default function KuisMahasiswa() {
-  const [kuisList] = useState(INITIAL_KUIS);
+  const navigate = useNavigate();
+  const [kuisList, setKuisList] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState("semua");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedMk, setSelectedMk] = useState("Semua mata kuliah");
@@ -78,7 +28,73 @@ export default function KuisMahasiswa() {
   // State modal konfirmasi Mode Fokus sebelum mulai kuis
   const [selectedQuizModal, setSelectedQuizModal] = useState(null);
 
-  const navigate = useNavigate();
+  useEffect(() => {
+    setIsLoading(true);
+    getStudentQuizzes()
+      .then((res) => {
+        const raw = Array.isArray(res?.data) ? res.data : [];
+        const formatted = raw.map((item) => {
+          const attempt = item.attempt;
+          const isSubmitted = Boolean(
+            attempt && (attempt.submittedAt || attempt.status === 'Selesai' || attempt.status === 'Menunggu')
+          );
+          const now = Date.now();
+          const bukaTime = new Date(item.waktuBuka).getTime();
+          const tutupTime = new Date(item.waktuTutup).getTime();
+
+          let status = 'tersedia';
+          if (isSubmitted) {
+            status = 'selesai';
+          } else if (now < bukaTime) {
+            status = 'akan_datang';
+          } else if (now > tutupTime) {
+            status = 'selesai';
+          }
+
+          const optionsDate = { day: 'numeric', month: 'long', year: 'numeric' };
+          const tglStr = new Date(item.waktuBuka).toLocaleDateString('id-ID', optionsDate);
+          const jamBuka = new Date(item.waktuBuka).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':');
+          const jamTutup = new Date(item.waktuTutup).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':');
+
+          return {
+            id: item.id,
+            kodeMk: item.course?.kodeMk || 'MK',
+            mataKuliah: item.mataKuliah || item.course?.nama || 'Mata Kuliah',
+            kelas: item.kelas || item.course?.kelas || 'Kelas',
+            judul: item.judul,
+            status,
+            tanggalText: `${tglStr} · ${jamBuka}–${jamTutup} WIB`,
+            jadwalTimestamp: bukaTime,
+            jumlahSoal: item.jumlahSoal || (item.questions || []).length,
+            durasiMenit: item.durasiMenit || item.durasi || 30,
+            totalPoin: item.totalPoin || 100,
+            kesempatan: isSubmitted
+              ? attempt?.status === 'Menunggu'
+                ? 'Menunggu nilai esai'
+                : 'Nilai sudah diterbitkan'
+              : '1 kali kesempatan',
+            statusCatatan: isSubmitted
+              ? attempt?.status === 'Menunggu'
+                ? `Skor sementara ${attempt?.totalNilai || 0}/${item.totalPoin || 100} (Menunggu esai)`
+                : `Nilai akhir ${attempt?.totalNilai || 0}/${item.totalPoin || 100}`
+              : (now < bukaTime ? 'Akan datang' : now > tutupTime ? 'Waktu pengerjaan berakhir' : 'Belum dikerjakan'),
+            hasil: isSubmitted
+              ? {
+                  nilai: attempt?.totalNilai || 0,
+                  dikumpulkanAt: attempt?.submittedAt ? new Date(attempt.submittedAt).toLocaleTimeString('id-ID') : 'Selesai',
+                }
+              : null,
+          };
+        });
+        setKuisList(formatted);
+      })
+      .catch((err) => {
+        setError(err?.message || 'Gagal memuat kuis');
+      })
+      .finally(() => {
+        setIsLoading(false);
+      });
+  }, []);
 
   const mataKuliahOptions = useMemo(() => {
     const unique = Array.from(new Set(kuisList.map((k) => k.mataKuliah)));

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   CalendarCheck,
@@ -10,257 +10,88 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Plus,
+  X,
 } from "lucide-react";
-
-export const ABSENSI_COURSES_DATA = [
-  {
-    id: "if203",
-    kodeMk: "IF203",
-    mataKuliah: "Basis Data",
-    kelas: "TI-3A",
-    dosen: "Dr. Maya Putri, M.Kom.",
-    semester: "Semester ganjil 2026/2027",
-    sesiAktif: {
-      pertemuan: 7,
-      topik: "Normalisasi",
-      tanggal: "Sabtu, 24 Oktober 2026",
-      batasWaktu: "hari ini, 09.30 WIB",
-      status: "Belum presensi",
-      tokenSesi: "849201", // Contoh token 6 digit dari sesi dosen
-    },
-    riwayat: [
-      {
-        pertemuan: 6,
-        topik: "Query SQL",
-        tanggal: "17 Okt 2026",
-        waktu: "09.03 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 5,
-        topik: "Perancangan ERD",
-        tanggal: "10 Okt 2026",
-        waktu: "09.01 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 4,
-        topik: "Model relasional",
-        tanggal: "3 Okt 2026",
-        waktu: "09.05 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 3,
-        topik: "Entitas & atribut",
-        tanggal: "26 Sep 2026",
-        waktu: "09.02 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 2,
-        topik: "Arsitektur basis data",
-        tanggal: "19 Sep 2026",
-        waktu: "09.04 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 1,
-        topik: "Pengantar basis data",
-        tanggal: "12 Sep 2026",
-        waktu: "09.00 WIB",
-        status: "Hadir",
-      },
-    ],
-  },
-  {
-    id: "if205",
-    kodeMk: "IF205",
-    mataKuliah: "Pemrograman Web",
-    kelas: "TI-3A",
-    dosen: "Dr. Maya Putri, M.Kom.",
-    semester: "Semester ganjil 2026/2027",
-    sesiAktif: {
-      pertemuan: 7,
-      topik: "Integrasi REST API & Fetch",
-      tanggal: "Sabtu, 24 Oktober 2026",
-      batasWaktu: "hari ini, 13.30 WIB",
-      status: "Belum presensi",
-      tokenSesi: "317504", // Contoh token 6 digit dari sesi dosen
-    },
-    riwayat: [
-      {
-        pertemuan: 6,
-        topik: "Desain responsif",
-        tanggal: "22 Okt 2026",
-        waktu: "13.02 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 5,
-        topik: "JavaScript DOM & Event",
-        tanggal: "15 Okt 2026",
-        waktu: "13.05 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 4,
-        topik: "Layouting CSS Grid",
-        tanggal: "8 Okt 2026",
-        waktu: "13.01 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 3,
-        topik: "CSS Box Model & Flexbox",
-        tanggal: "1 Okt 2026",
-        waktu: "-",
-        status: "Izin",
-      },
-      {
-        pertemuan: 2,
-        topik: "Struktur HTML5 Semantik",
-        tanggal: "24 Sep 2026",
-        waktu: "13.00 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 1,
-        topik: "Pengenalan Web & HTTP",
-        tanggal: "17 Sep 2026",
-        waktu: "13.04 WIB",
-        status: "Hadir",
-      },
-    ],
-  },
-  {
-    id: "if207",
-    kodeMk: "IF207",
-    mataKuliah: "Jaringan Komputer",
-    kelas: "TI-3A",
-    dosen: "Ir. Budi Santoso, M.T.",
-    semester: "Semester ganjil 2026/2027",
-    sesiAktif: null,
-    riwayat: [
-      {
-        pertemuan: 6,
-        topik: "Protokol Routing",
-        tanggal: "21 Okt 2026",
-        waktu: "10.01 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 5,
-        topik: "Pengalamatan IPv4 & Subnetting",
-        tanggal: "14 Okt 2026",
-        waktu: "10.03 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 4,
-        topik: "Network Layer & ARP",
-        tanggal: "7 Okt 2026",
-        waktu: "10.00 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 3,
-        topik: "Data Link Layer & Switching",
-        tanggal: "30 Sep 2026",
-        waktu: "10.06 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 2,
-        topik: "Model Referensi OSI & TCP/IP",
-        tanggal: "23 Sep 2026",
-        waktu: "10.02 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 1,
-        topik: "Konsep Dasar Jaringan",
-        tanggal: "16 Sep 2026",
-        waktu: "10.00 WIB",
-        status: "Hadir",
-      },
-    ],
-  },
-  {
-    id: "if209",
-    kodeMk: "IF209",
-    mataKuliah: "Sistem Operasi",
-    kelas: "TI-3A",
-    dosen: "Rina Kartika, S.Kom., M.Cs.",
-    semester: "Semester ganjil 2026/2027",
-    sesiAktif: null,
-    riwayat: [
-      {
-        pertemuan: 6,
-        topik: "Penjadwalan CPU",
-        tanggal: "20 Okt 2026",
-        waktu: "08.04 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 5,
-        topik: "Sinkronisasi Proses & Deadlock",
-        tanggal: "13 Okt 2026",
-        waktu: "-",
-        status: "Sakit",
-      },
-      {
-        pertemuan: 4,
-        topik: "Thread & Concurrency",
-        tanggal: "6 Okt 2026",
-        waktu: "08.02 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 3,
-        topik: "Manajemen Proses",
-        tanggal: "29 Sep 2026",
-        waktu: "08.05 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 2,
-        topik: "Struktur Sistem Operasi",
-        tanggal: "22 Sep 2026",
-        waktu: "08.01 WIB",
-        status: "Hadir",
-      },
-      {
-        pertemuan: 1,
-        topik: "Pengantar Sistem Operasi",
-        tanggal: "15 Sep 2026",
-        waktu: "08.00 WIB",
-        status: "Hadir",
-      },
-    ],
-  },
-];
+import { getStudentCoursesAttendance } from "../services/absensiService";
+import materiService from "../services/materiService";
+import { useAuth } from "../context/AuthContext";
 
 export default function AbsensiMahasiswa() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const [coursesData, setCoursesData] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("semua");
   const [activeSessionIndex, setActiveSessionIndex] = useState(0);
 
+  const [showJoinModal, setShowJoinModal] = useState(false);
+  const [kodeKelasInput, setKodeKelasInput] = useState("");
+  const [joinError, setJoinError] = useState("");
+  const [isJoining, setIsJoining] = useState(false);
+
+  const fetchCoursesAttendance = async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await getStudentCoursesAttendance();
+      setCoursesData(Array.isArray(res) ? res : res?.data || []);
+    } catch (err) {
+      setError(err?.message || "Gagal memuat absensi");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchCoursesAttendance();
+  }, []);
+
+  const handleJoinCourse = async (e) => {
+    e.preventDefault();
+    if (!kodeKelasInput.trim()) {
+      setJoinError("Masukkan kode kelas dari dosen.");
+      return;
+    }
+    setIsJoining(true);
+    setJoinError("");
+    try {
+      await materiService.joinCourse(kodeKelasInput.trim().toUpperCase());
+      setShowJoinModal(false);
+      setKodeKelasInput("");
+      await fetchCoursesAttendance();
+    } catch (err) {
+      setJoinError(err?.message || "Kode kelas tidak ditemukan.");
+    } finally {
+      setIsJoining(false);
+    }
+  };
+
   // Hitung statistik setiap mata kuliah
   const enrichedCourses = useMemo(() => {
-    return ABSENSI_COURSES_DATA.map((course) => {
-      const totalSelesai = course.riwayat.length;
-      const hadirCount = course.riwayat.filter(
-        (r) => r.status === "Hadir"
+    return coursesData.map((course) => {
+      const riwayat = course.riwayat || [];
+      const totalSelesai = riwayat.length;
+      const hadirCount = riwayat.filter(
+        (r) => r.status?.toLowerCase() === "hadir" || r.statusCode === "hadir"
       ).length;
-      const izinCount = course.riwayat.filter((r) => r.status === "Izin").length;
-      const sakitCount = course.riwayat.filter(
-        (r) => r.status === "Sakit"
+      const izinCount = riwayat.filter(
+        (r) => r.status?.toLowerCase() === "izin" || r.statusCode === "izin"
       ).length;
-      const alpaCount = course.riwayat.filter((r) => r.status === "Alpa").length;
+      const sakitCount = riwayat.filter(
+        (r) => r.status?.toLowerCase() === "sakit" || r.statusCode === "sakit"
+      ).length;
+      const alpaCount = riwayat.filter(
+        (r) => r.status?.toLowerCase() === "alpa" || r.statusCode === "alpa"
+      ).length;
       const persentase =
-        totalSelesai > 0 ? Math.round((hadirCount / totalSelesai) * 100) : 100;
+        course.persentase !== undefined
+          ? course.persentase
+          : totalSelesai > 0
+          ? Math.round((hadirCount / totalSelesai) * 100)
+          : 100;
 
       return {
         ...course,
@@ -274,7 +105,7 @@ export default function AbsensiMahasiswa() {
         },
       };
     });
-  }, []);
+  }, [coursesData]);
 
   // Daftar seluruh mata kuliah yang memiliki sesi terbuka hari ini (untuk karousel)
   const activeSessionCourses = useMemo(() => {
@@ -333,14 +164,27 @@ export default function AbsensiMahasiswa() {
   return (
     <div className="space-y-6">
       {/* Header Judul */}
-      <div>
-        <h1 className="text-[24px] font-bold tracking-tight text-slate-800 sm:text-[26px]">
-          Kehadiran perkuliahan
-        </h1>
-        <p className="mt-1 text-[12px] text-slate-500 sm:text-[13px]">
-          Pilih mata kuliah untuk melakukan presensi atau melihat riwayat
-          kehadiran.
-        </p>
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-[24px] font-bold tracking-tight text-slate-800 sm:text-[26px]">
+            Kehadiran perkuliahan
+          </h1>
+          <p className="mt-1 text-[12px] text-slate-500 sm:text-[13px]">
+            Pilih mata kuliah untuk melakukan presensi atau melihat riwayat
+            kehadiran.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setShowJoinModal(true);
+            setJoinError("");
+          }}
+          className="inline-flex h-10 items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-4 text-[12px] font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-600 sm:self-auto"
+        >
+          <Plus size={15} />
+          <span>Gabung kelas</span>
+        </button>
       </div>
 
       {/* Banner Sesi Presensi Terbuka (Otomatis jadi Karousel jika > 1 mata kuliah) */}
@@ -456,7 +300,7 @@ export default function AbsensiMahasiswa() {
             {globalStats.totalCourses}
           </p>
           <p className="mt-1 text-[11px] text-slate-400">
-            Semester ganjil 2026/2027 · TI-3A
+            {enrichedCourses[0]?.semester || "Semester aktif"} · {user?.kelas || "Mahasiswa"}
           </p>
         </div>
 
@@ -534,9 +378,17 @@ export default function AbsensiMahasiswa() {
       </div>
 
       {/* Grid Kartu Mata Kuliah (2 Kolom) */}
-      {filteredCourses.length === 0 ? (
+      {isLoading ? (
         <div className="rounded-2xl border border-slate-200/80 bg-white py-12 text-center text-[13px] text-slate-400">
-          Tidak ada mata kuliah yang sesuai dengan pencarian saat ini.
+          Memuat data kelas dari database...
+        </div>
+      ) : error ? (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 py-10 text-center text-[13px] text-rose-700">
+          {error}
+        </div>
+      ) : filteredCourses.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200/80 bg-white py-12 text-center text-[13px] text-slate-400">
+          Belum ada kelas yang diikuti. Tunggu undangan dosen atau gabung menggunakan kode kelas.
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
@@ -642,6 +494,55 @@ export default function AbsensiMahasiswa() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {showJoinModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={handleJoinCourse}
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-[16px] font-bold text-slate-800">Gabung Kelas via Kode</h3>
+              <button
+                type="button"
+                onClick={() => setShowJoinModal(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-[11px] font-bold text-slate-700">
+                Kode Kelas
+              </label>
+              <input
+                type="text"
+                value={kodeKelasInput}
+                onChange={(e) => setKodeKelasInput(e.target.value.toUpperCase())}
+                placeholder="Contoh: IF203-TI3A"
+                className="h-10 w-full rounded-xl border border-slate-200 px-3.5 font-mono text-[12px] uppercase outline-none focus:border-indigo-500"
+              />
+              {joinError && <p className="mt-1.5 text-[11px] text-rose-600">{joinError}</p>}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowJoinModal(false)}
+                className="h-9 rounded-xl border border-slate-200 px-4 text-[12px] font-semibold text-slate-600"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isJoining}
+                className="h-9 rounded-xl bg-[#4F46E5] px-4 text-[12px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                {isJoining ? "Memproses..." : "Gabung"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

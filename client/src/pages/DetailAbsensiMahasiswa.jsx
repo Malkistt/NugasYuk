@@ -20,16 +20,22 @@ import {
   Clock,
   FileText,
 } from "lucide-react";
-import { ABSENSI_COURSES_DATA } from "./AbsensiMahasiswa";
+import {
+  getStudentCoursesAttendance,
+  checkIn,
+  submitExcuse,
+} from "../services/absensiService";
 
 export default function DetailAbsensiMahasiswa() {
   const { kodeMk } = useParams();
   const navigate = useNavigate();
 
   // Simpan state data mata kuliah agar aksi presensi & pengajuan langsung memperbarui tampilan
-  const [coursesState, setCoursesState] = useState(ABSENSI_COURSES_DATA);
+  const [coursesState, setCoursesState] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [selectedCourseId, setSelectedCourseId] = useState(
-    () => kodeMk || ABSENSI_COURSES_DATA[0].id
+    () => kodeMk || null
   );
   const [searchTopic, setSearchTopic] = useState("");
   const [sortOrder, setSortOrder] = useState("terbaru");
@@ -39,6 +45,7 @@ export default function DetailAbsensiMahasiswa() {
   const [showTokenModal, setShowTokenModal] = useState(false);
   const [tokenDigits, setTokenDigits] = useState(["", "", "", "", "", ""]);
   const [tokenError, setTokenError] = useState("");
+  const [isSubmittingToken, setIsSubmittingToken] = useState(false);
   const inputRefs = useRef([]);
 
   // State Modal Pengajuan Izin / Sakit (Menunggu Persetujuan Dosen)
@@ -47,6 +54,7 @@ export default function DetailAbsensiMahasiswa() {
   const [leaveReason, setLeaveReason] = useState("");
   const [leaveFile, setLeaveFile] = useState(null);
   const [leaveError, setLeaveError] = useState("");
+  const [isSubmittingLeave, setIsSubmittingLeave] = useState(false);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
@@ -55,9 +63,37 @@ export default function DetailAbsensiMahasiswa() {
     }
   }, [kodeMk]);
 
+  const reloadAttendance = async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await getStudentCoursesAttendance();
+      const data = Array.isArray(res) ? res : res?.data ?? [];
+      setCoursesState(data);
+      if (!kodeMk && data.length > 0) {
+        setSelectedCourseId((prev) => prev || data[0].id);
+      }
+    } catch (err) {
+      setError(err?.message || "Gagal memuat data kehadiran. Coba lagi nanti.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    reloadAttendance();
+  }, []);
+
   const currentCourse = useMemo(() => {
+    if (coursesState.length === 0) return null;
+    const key = String(selectedCourseId || "").toLowerCase();
     return (
-      coursesState.find((c) => c.id === selectedCourseId) || coursesState[0]
+      coursesState.find(
+        (c) =>
+          c.id?.toLowerCase() === key ||
+          c.courseId?.toLowerCase() === key ||
+          c.kodeMk?.toLowerCase() === key
+      ) || coursesState[0]
     );
   }, [coursesState, selectedCourseId]);
 
@@ -70,10 +106,11 @@ export default function DetailAbsensiMahasiswa() {
   // Aturan: Hanya status "Hadir" yang dihitung hadir; Izin, Sakit, & Alpa tetap dihitung tidak hadir.
   // Status "Menunggu" (pending verifikasi dosen) belum masuk ke pembagi selesai.
   const stats = useMemo(() => {
-    const finalizedList = currentCourse.riwayat.filter(
+    const riwayatList = currentCourse?.riwayat || [];
+    const finalizedList = riwayatList.filter(
       (r) => r.status !== "Menunggu"
     );
-    const pendingCount = currentCourse.riwayat.filter(
+    const pendingCount = riwayatList.filter(
       (r) => r.status === "Menunggu"
     ).length;
 
@@ -102,7 +139,8 @@ export default function DetailAbsensiMahasiswa() {
 
   // Filter & Urutkan riwayat kehadiran
   const filteredRiwayat = useMemo(() => {
-    return currentCourse.riwayat
+    const riwayatList = currentCourse?.riwayat || [];
+    return riwayatList
       .filter((item) => {
         const query = searchTopic.toLowerCase();
         const label = `p${item.pertemuan} ${item.topik}`.toLowerCase();
@@ -172,9 +210,9 @@ export default function DetailAbsensiMahasiswa() {
     inputRefs.current[focusIdx]?.focus();
   };
 
-  const handleSubmitToken = (e) => {
+  const handleSubmitToken = async (e) => {
     e.preventDefault();
-    if (!currentCourse.sesiAktif) return;
+    if (!currentCourse?.sesiAktif) return;
 
     const enteredToken = tokenDigits.join("");
     if (enteredToken.length < 6) {
@@ -182,48 +220,25 @@ export default function DetailAbsensiMahasiswa() {
       return;
     }
 
-    const expectedToken = currentCourse.sesiAktif.tokenSesi || "849201";
-    if (enteredToken !== expectedToken) {
-      setTokenError(
-        "Kode token tidak valid atau sudah kedaluwarsa. Periksa kembali layar dosen."
+    setIsSubmittingToken(true);
+    setTokenError("");
+    try {
+      await checkIn(currentCourse.sesiAktif.id, enteredToken);
+      const sesiPertemuan = currentCourse.sesiAktif.pertemuan;
+      const matkulNama = currentCourse.mataKuliah;
+      setShowTokenModal(false);
+      await reloadAttendance();
+      showToast(
+        `Presensi Pertemuan ${sesiPertemuan} (${matkulNama}) berhasil dicatat ke database.`
       );
-      return;
+    } catch (err) {
+      setTokenError(
+        err?.message ||
+          "Kode token tidak valid atau sudah kedaluwarsa. Periksa kembali layar dosen."
+      );
+    } finally {
+      setIsSubmittingToken(false);
     }
-
-    const now = new Date();
-    const hh = String(now.getHours()).padStart(2, "0");
-    const mm = String(now.getMinutes()).padStart(2, "0");
-    const waktuCatat = `${hh}.${mm} WIB`;
-
-    setCoursesState((prev) =>
-      prev.map((course) => {
-        if (course.id !== currentCourse.id) return course;
-
-        const sesi = course.sesiAktif;
-        const newRecord = {
-          pertemuan: sesi.pertemuan,
-          topik: sesi.topik,
-          tanggal: "24 Okt 2026",
-          waktu: waktuCatat,
-          status: "Hadir",
-        };
-
-        return {
-          ...course,
-          sesiAktif: {
-            ...sesi,
-            status: "Sudah presensi",
-            waktuPresensi: waktuCatat,
-          },
-          riwayat: [newRecord, ...course.riwayat],
-        };
-      })
-    );
-
-    setShowTokenModal(false);
-    showToast(
-      `Presensi Pertemuan ${currentCourse.sesiAktif.pertemuan} (${currentCourse.mataKuliah}) berhasil dicatat pada ${waktuCatat}.`
-    );
   };
 
   // ================= HANDLER PENGAJUAN IZIN / SAKIT =================
@@ -254,9 +269,9 @@ export default function DetailAbsensiMahasiswa() {
     if (leaveError) setLeaveError("");
   };
 
-  const handleSubmitLeaveRequest = (e) => {
+  const handleSubmitLeaveRequest = async (e) => {
     e.preventDefault();
-    if (!currentCourse.sesiAktif) return;
+    if (!currentCourse?.sesiAktif) return;
 
     if (!leaveReason.trim()) {
       setLeaveError("Tuliskan alasan atau keterangan ketidakhadiranmu.");
@@ -274,48 +289,27 @@ export default function DetailAbsensiMahasiswa() {
       return;
     }
 
-    const now = new Date();
-    const hh = String(now.getHours()).padStart(2, "0");
-    const mm = String(now.getMinutes()).padStart(2, "0");
-    const waktuAjukan = `${hh}.${mm} WIB`;
+    setIsSubmittingLeave(true);
+    setLeaveError("");
+    try {
+      const formData = new FormData();
+      formData.append("sessionId", currentCourse.sesiAktif.id);
+      formData.append("jenis", leaveType);
+      formData.append("alasan", leaveReason.trim());
+      formData.append("file", leaveFile);
 
-    setCoursesState((prev) =>
-      prev.map((course) => {
-        if (course.id !== currentCourse.id) return course;
-
-        const sesi = course.sesiAktif;
-        const pendingRecord = {
-          pertemuan: sesi.pertemuan,
-          topik: sesi.topik,
-          tanggal: "24 Okt 2026",
-          waktu: waktuAjukan,
-          status: "Menunggu",
-          pengajuan: {
-            jenis: leaveType,
-            alasan: leaveReason.trim(),
-            namaFile: leaveFile.name,
-          },
-        };
-
-        return {
-          ...course,
-          sesiAktif: {
-            ...sesi,
-            status: "Menunggu persetujuan",
-            jenisPengajuan: leaveType,
-            alasanPengajuan: leaveReason.trim(),
-            fileBukti: leaveFile.name,
-            waktuPresensi: waktuAjukan,
-          },
-          riwayat: [pendingRecord, ...course.riwayat],
-        };
-      })
-    );
-
-    setShowLeaveModal(false);
-    showToast(
-      `Pengajuan ${leaveType} Pertemuan ${currentCourse.sesiAktif.pertemuan} dikirim. Menunggu persetujuan dosen.`
-    );
+      await submitExcuse(formData);
+      const sesiPertemuan = currentCourse.sesiAktif.pertemuan;
+      setShowLeaveModal(false);
+      await reloadAttendance();
+      showToast(
+        `Pengajuan ${leaveType} Pertemuan ${sesiPertemuan} dikirim. Menunggu persetujuan dosen.`
+      );
+    } catch (err) {
+      setLeaveError(err?.message || "Gagal mengirim pengajuan.");
+    } finally {
+      setIsSubmittingLeave(false);
+    }
   };
 
   const handleCourseChange = (newId) => {
@@ -361,6 +355,32 @@ export default function DetailAbsensiMahasiswa() {
       </span>
     );
   };
+
+  if (isLoading) {
+    return (
+      <div className="rounded-2xl border border-slate-200/80 bg-white py-14 text-center text-[13px] text-slate-400">
+        Memuat data kehadiran dari database...
+      </div>
+    );
+  }
+
+  if (error || !currentCourse) {
+    return (
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-8 text-center space-y-4">
+        <p className="text-[13px] text-slate-500">
+          {error || "Kelas tidak ditemukan atau Anda belum terdaftar di kelas mana pun."}
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate("/mahasiswa/absensi")}
+          className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-[12px] font-semibold text-slate-700"
+        >
+          <ArrowLeft size={15} />
+          <span>Kembali ke daftar mata kuliah</span>
+        </button>
+      </div>
+    );
+  }
 
   const sesiAktif = currentCourse.sesiAktif;
   const isSudahPresensi = sesiAktif?.status === "Sudah presensi";
@@ -821,15 +841,8 @@ export default function DetailAbsensiMahasiswa() {
                 </div>
               )}
 
-              {/* Petunjuk Token Demo (untuk pengujian & referensi BE) */}
               <div className="mt-4 rounded-xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5 text-[11px] text-slate-500">
-                Kode token sesi aktif:{" "}
-                <strong className="font-mono tracking-wider text-indigo-600">
-                  {sesiAktif.tokenSesi || "849201"}
-                </strong>{" "}
-                <span className="text-slate-400">
-                  (contoh token dari layar dosen)
-                </span>
+                Masukkan 6 digit kode token yang ditampilkan dosen saat sesi presensi dibuka.
               </div>
 
               <div className="mt-5 flex items-center justify-end gap-2.5">
@@ -842,15 +855,15 @@ export default function DetailAbsensiMahasiswa() {
                 </button>
                 <button
                   type="submit"
-                  disabled={!isTokenComplete}
+                  disabled={!isTokenComplete || isSubmittingToken}
                   className={`inline-flex h-10 items-center gap-2 rounded-xl px-5 text-[12px] font-semibold text-white shadow-sm transition ${
-                    isTokenComplete
+                    isTokenComplete && !isSubmittingToken
                       ? "bg-[#4F46E5] hover:bg-indigo-700"
                       : "cursor-not-allowed bg-indigo-300"
                   }`}
                 >
                   <CheckCircle2 size={15} />
-                  <span>Konfirmasi hadir</span>
+                  <span>{isSubmittingToken ? "Memverifikasi..." : "Konfirmasi hadir"}</span>
                 </button>
               </div>
             </form>
@@ -1005,10 +1018,11 @@ export default function DetailAbsensiMahasiswa() {
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#4F46E5] px-5 text-[12px] font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+                  disabled={isSubmittingLeave}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#4F46E5] px-5 text-[12px] font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"
                 >
                   <CheckCircle2 size={15} />
-                  <span>Kirim pengajuan</span>
+                  <span>{isSubmittingLeave ? "Mengirim..." : "Kirim pengajuan"}</span>
                 </button>
               </div>
             </form>

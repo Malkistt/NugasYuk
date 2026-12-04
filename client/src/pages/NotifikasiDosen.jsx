@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   CheckCheck,
@@ -13,87 +13,24 @@ import {
   AlertTriangle,
   UserCheck,
 } from "lucide-react";
-
-const INITIAL_NOTIFIKASI = [
-  {
-    id: 1,
-    kategori: "pengajuan",
-    judul: "Nadia Rahma mengajukan Izin — Pertemuan 7",
-    deskripsi: "Basis Data · Surat Dispensasi Dekan terlampir. Pengajuan menunggu persetujuan Anda.",
-    waktu: "5 menit lalu",
-    isRead: false,
-    targetPath: "/absensi",
-  },
-  {
-    id: 2,
-    kategori: "pengajuan",
-    judul: "Dimas Saputra mengajukan Sakit — Pertemuan 7",
-    deskripsi: "Basis Data · Surat Keterangan Sakit dari klinik terlampir. Memerlukan konfirmasi dosen.",
-    waktu: "12 menit lalu",
-    isRead: false,
-    targetPath: "/absensi",
-  },
-  {
-    id: 3,
-    kategori: "pengumpulan",
-    judul: "33 berkas Perancangan ERD masuk",
-    deskripsi: "Basis Data · TI-3A · 24/32 sudah mengumpulkan. Deadline 26 Oktober 23.59 WIB.",
-    waktu: "1 jam lalu",
-    isRead: false,
-    targetPath: "/tugas",
-  },
-  {
-    id: 4,
-    kategori: "pelanggaran",
-    judul: "Pelanggaran anti-cheating terdeteksi — Kuis Dasar SQL",
-    deskripsi: "Dimas Saputra: 3 pelanggaran (Pindah Tab, Keluar Fullscreen, Navigasi Back). Lihat detail di Hasil Kuis.",
-    waktu: "Kemarin, 10.25",
-    isRead: false,
-    targetPath: "/kuis/hasil",
-  },
-  {
-    id: 5,
-    kategori: "kuis",
-    judul: "Kuis Normalisasi sudah bisa dikerjakan oleh mahasiswa",
-    deskripsi: "Basis Data · 5 soal, 30 menit. Aktif hingga hari ini pukul 12.00 WIB.",
-    waktu: "Kemarin, 09.00",
-    isRead: true,
-    targetPath: "/kuis",
-  },
-  {
-    id: 6,
-    kategori: "penilaian",
-    judul: "8 esai Latihan Query SQL belum dinilai",
-    deskripsi: "Basis Data · 32/32 mengumpulkan · 24/32 sudah dinilai. Selesaikan penilaian esai manual.",
-    waktu: "23 Okt, 14.30",
-    isRead: true,
-    targetPath: "/tugas/nilai",
-  },
-  {
-    id: 7,
-    kategori: "materi",
-    judul: "Materi Normalisasi 1NF–3NF berhasil ditambahkan",
-    deskripsi: "Basis Data · Pertemuan 7 · Google Drive tautan aktif dan dapat diakses mahasiswa.",
-    waktu: "23 Okt, 16.00",
-    isRead: true,
-    targetPath: "/materi",
-  },
-  {
-    id: 8,
-    kategori: "absensi",
-    judul: "Sesi absensi Pertemuan 6 otomatis ditutup",
-    deskripsi: "Basis Data · 24 Hadir, 2 Izin, 1 Sakit, 5 Alpa dari 32 mahasiswa.",
-    waktu: "22 Okt, 09.35",
-    isRead: true,
-    targetPath: "/absensi",
-  },
-];
+import { useNotification } from "../context/NotificationContext";
 
 const ITEMS_PER_PAGE = 6;
 
 export default function NotifikasiDosen() {
   const navigate = useNavigate();
-  const [notifikasiList, setNotifikasiList] = useState(INITIAL_NOTIFIKASI);
+  const {
+    notifications: notifikasiList,
+    loading,
+    fetchNotifications,
+    markAsRead,
+    markAllAsRead,
+  } = useNotification();
+
+  useEffect(() => {
+    fetchNotifications();
+  }, [fetchNotifications]);
+
   const [activeTab, setActiveTab] = useState("semua"); // "semua" | "belum_dibaca" | "sudah_dibaca"
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -154,15 +91,11 @@ export default function NotifikasiDosen() {
 
   const handleMarkAsRead = (id, e) => {
     if (e) e.stopPropagation();
-    setNotifikasiList((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, isRead: true } : item))
-    );
+    markAsRead(id);
   };
 
   const handleMarkAllAsRead = () => {
-    setNotifikasiList((prev) =>
-      prev.map((item) => ({ ...item, isRead: true }))
-    );
+    markAllAsRead();
   };
 
   const handleNotificationClick = (item) => {
@@ -181,6 +114,7 @@ export default function NotifikasiDosen() {
         return <UserCheck size={18} strokeWidth={1.9} />;
       case "pengumpulan":
       case "penilaian":
+      case "tugas":
         return <ClipboardList size={18} strokeWidth={1.9} />;
       case "pelanggaran":
         return <AlertTriangle size={18} strokeWidth={1.9} />;
@@ -255,9 +189,13 @@ export default function NotifikasiDosen() {
           </div>
 
           {/* List Item Notifikasi */}
-          {paginatedNotifications.length === 0 ? (
+          {loading && notifikasiList.length === 0 ? (
             <div className="py-14 text-center text-[13px] text-slate-400">
-              Tidak ada notifikasi pada kategori ini.
+              Memuat notifikasi dari database...
+            </div>
+          ) : paginatedNotifications.length === 0 ? (
+            <div className="py-14 text-center text-[13px] text-slate-400">
+              Belum ada notifikasi pada kategori ini.
             </div>
           ) : (
             <div className="mt-4 space-y-2.5">

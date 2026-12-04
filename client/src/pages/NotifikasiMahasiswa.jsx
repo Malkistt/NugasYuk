@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   CheckCheck,
@@ -11,92 +11,24 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-
-const INITIAL_NOTIFIKASI = [
-  {
-    id: 1,
-    kategori: "absensi",
-    judul: "Absensi pertemuan 7 sudah dibuka",
-    deskripsi: "Basis Data · Lakukan presensi sebelum pukul 09.30 WIB.",
-    waktu: "5 menit lalu",
-    isRead: false,
-    targetPath: "/mahasiswa/absensi/if203",
-  },
-  {
-    id: 2,
-    kategori: "kuis",
-    judul: "Kuis Normalisasi sudah bisa dikerjakan",
-    deskripsi:
-      "Basis Data · 5 soal, 30 menit. Tersedia hingga hari ini pukul 12.00 WIB.",
-    waktu: "15 menit lalu",
-    isRead: false,
-    targetPath: "/mahasiswa/kuis",
-  },
-  {
-    id: 3,
-    kategori: "deadline",
-    judul: "Deadline Perancangan ERD semakin dekat",
-    deskripsi:
-      "Basis Data · Kumpulkan tugas paling lambat 26 Oktober 2026, 23.59 WIB.",
-    waktu: "1 jam lalu",
-    isRead: false,
-    targetPath: "/mahasiswa/tugas",
-  },
-  {
-    id: 4,
-    kategori: "materi",
-    judul: "Materi baru: Normalisasi 1NF–3NF",
-    deskripsi:
-      "Dr. Maya Putri menambahkan materi pertemuan 7 melalui Google Drive.",
-    waktu: "Kemarin, 16.00",
-    isRead: false,
-    targetPath: "/mahasiswa/materi",
-  },
-  {
-    id: 5,
-    kategori: "nilai",
-    judul: "Nilai Latihan Query SQL sudah terbit",
-    deskripsi: "Basis Data · Nilai Anda 88/100. Lihat feedback dari Dr. Maya Putri.",
-    waktu: "23 Okt, 14.30",
-    isRead: true,
-    targetPath: "/mahasiswa/tugas",
-  },
-  {
-    id: 6,
-    kategori: "tugas",
-    judul: "Tugas baru: Halaman Web Responsif",
-    deskripsi: "Pemrograman Web · Deadline 28 Oktober 2026, 23.59 WIB.",
-    waktu: "22 Okt, 10.00",
-    isRead: true,
-    targetPath: "/mahasiswa/tugas",
-  },
-  // Contoh item tambahan untuk simulasi pagination (< 1 2 >)
-  {
-    id: 7,
-    kategori: "materi",
-    judul: "Materi baru: CSS Flexbox & Grid",
-    deskripsi:
-      "Dr. Maya Putri menambahkan tautan presentasi pertemuan 6 melalui Google Drive.",
-    waktu: "22 Okt, 08.15",
-    isRead: true,
-    targetPath: "/mahasiswa/materi",
-  },
-  {
-    id: 8,
-    kategori: "nilai",
-    judul: "Nilai Kuis Dasar SQL sudah terbit",
-    deskripsi: "Basis Data · Nilai akhir Anda 90/100 (Tuntas KKM).",
-    waktu: "22 Okt, 11.40",
-    isRead: true,
-    targetPath: "/mahasiswa/kuis/3/hasil",
-  },
-];
+import { useNotification } from "../context/NotificationContext";
 
 const ITEMS_PER_PAGE = 6;
 
 export default function NotifikasiMahasiswa() {
   const navigate = useNavigate();
-  const [notifikasiList, setNotifikasiList] = useState(INITIAL_NOTIFIKASI);
+  const {
+    notifications: notifikasiList,
+    loading,
+    fetchNotifications,
+    markAsRead,
+    markAllAsRead,
+  } = useNotification();
+
+  useEffect(() => {
+    fetchNotifications();
+  }, [fetchNotifications]);
+
   const [activeTab, setActiveTab] = useState("semua"); // "semua" | "belum_dibaca" | "sudah_dibaca"
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -155,15 +87,11 @@ export default function NotifikasiMahasiswa() {
 
   const handleMarkAsRead = (id, e) => {
     if (e) e.stopPropagation();
-    setNotifikasiList((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, isRead: true } : item))
-    );
+    markAsRead(id);
   };
 
   const handleMarkAllAsRead = () => {
-    setNotifikasiList((prev) =>
-      prev.map((item) => ({ ...item, isRead: true }))
-    );
+    markAllAsRead();
   };
 
   const handleNotificationClick = (item) => {
@@ -252,9 +180,13 @@ export default function NotifikasiMahasiswa() {
           </div>
 
           {/* List Item Notifikasi */}
-          {paginatedNotifications.length === 0 ? (
+          {loading && notifikasiList.length === 0 ? (
             <div className="py-14 text-center text-[13px] text-slate-400">
-              Tidak ada notifikasi pada kategori ini.
+              Memuat notifikasi dari database...
+            </div>
+          ) : paginatedNotifications.length === 0 ? (
+            <div className="py-14 text-center text-[13px] text-slate-400">
+              Belum ada notifikasi pada kategori ini.
             </div>
           ) : (
             <div className="mt-4 space-y-2.5">

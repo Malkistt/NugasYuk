@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Camera,
@@ -15,32 +15,38 @@ import {
   GraduationCap,
 } from "lucide-react";
 import { getSystemDateIndonesian } from "../utils/dateHelper";
+import authService from "../services/authService";
+import materiService from "../services/materiService";
+import { useAuth } from "../context/AuthContext";
 
-const INITIAL_PROFILE = {
-  namaLengkap: "Dr. Maya Putri, M.Kom.",
-  nidn: "0419108501",
-  jabatan: "Lektor Kepala",
-  statusKepegawaian: "Dosen Tetap",
-  fakultas: "Fakultas Informatika",
-  programStudi: "S1 Teknik Informatika",
-  mataKuliah: ["IF203 · Basis Data", "IF205 · Pemrograman Web"],
-  emailKampus: "maya.putri@dosen.cakrawala.ac.id",
-  nomorTelepon: "0812 9876 0501",
-  emailPemulihan: "maya.putri@gmail.com",
-  avatarUrl: null,
-  lastPasswordUpdate: "5 September 2026",
-};
+const buildProfileFromUser = (u) => ({
+  namaLengkap: u?.namaLengkap || u?.name || "Dosen",
+  nidn: u?.nimOrNip || u?.nidn || "-",
+  jabatan: u?.jabatan || "Dosen Pengajar",
+  statusKepegawaian: u?.statusKepegawaian || "Dosen Tetap",
+  fakultas: u?.fakultas || "-",
+  programStudi: u?.programStudi || "-",
+  mataKuliah: Array.isArray(u?.mataKuliah) ? u.mataKuliah : [],
+  emailKampus: u?.email || u?.emailKampus || "-",
+  nomorTelepon: u?.nomorTelepon || "",
+  emailPemulihan: u?.emailPemulihan || "",
+  avatarUrl: u?.avatarUrl || null,
+  lastPasswordUpdateText: u?.lastPasswordUpdateText || "Belum pernah diubah",
+});
 
 export default function ProfilDosen() {
   const navigate = useNavigate();
+  const { user, logout, updateUser } = useAuth();
   const [systemDate] = useState(() => getSystemDateIndonesian());
   const [activeTab, setActiveTab] = useState("pribadi");
   const securitySectionRef = useRef(null);
   const fileInputRef = useRef(null);
-  const [savedProfile, setSavedProfile] = useState(INITIAL_PROFILE);
-  const [nomorTelepon, setNomorTelepon] = useState(INITIAL_PROFILE.nomorTelepon);
-  const [emailPemulihan, setEmailPemulihan] = useState(INITIAL_PROFILE.emailPemulihan);
-  const [avatarPreview, setAvatarPreview] = useState(INITIAL_PROFILE.avatarUrl);
+  const initialProfile = buildProfileFromUser(user);
+  const [savedProfile, setSavedProfile] = useState(initialProfile);
+  const [coursesList, setCoursesList] = useState([]);
+  const [nomorTelepon, setNomorTelepon] = useState(initialProfile.nomorTelepon);
+  const [emailPemulihan, setEmailPemulihan] = useState(initialProfile.emailPemulihan);
+  const [avatarPreview, setAvatarPreview] = useState(initialProfile.avatarUrl);
   const [profileError, setProfileError] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -52,15 +58,39 @@ export default function ProfilDosen() {
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
 
+  useEffect(() => {
+    const fetchProfile = async () => {
+      try {
+        const [res, coursesRes] = await Promise.all([
+          authService.getProfile(),
+          materiService.getCourses().catch(() => null),
+        ]);
+        if (res?.data) {
+          const mapped = buildProfileFromUser(res.data);
+          setSavedProfile(mapped);
+          setNomorTelepon(mapped.nomorTelepon);
+          setEmailPemulihan(mapped.emailPemulihan);
+          setAvatarPreview(mapped.avatarUrl);
+        }
+        if (Array.isArray(coursesRes?.data)) {
+          setCoursesList(coursesRes.data);
+        }
+      } catch (err) {
+        console.error("Gagal memuat profil:", err);
+      }
+    };
+    fetchProfile();
+  }, []);
+
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
   };
 
   const hasProfileChanges =
-    nomorTelepon.trim() !== savedProfile.nomorTelepon ||
-    emailPemulihan.trim() !== savedProfile.emailPemulihan ||
-    avatarPreview !== savedProfile.avatarUrl;
+    nomorTelepon.trim() !== (savedProfile.nomorTelepon || "") ||
+    emailPemulihan.trim() !== (savedProfile.emailPemulihan || "") ||
+    avatarPreview !== (savedProfile.avatarUrl || null);
 
   const handleSelectTab = (tab) => {
     setActiveTab(tab);
@@ -87,23 +117,31 @@ export default function ProfilDosen() {
     reader.readAsDataURL(file);
   };
 
-  const handleSaveProfile = (e) => {
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
     if (!nomorTelepon.trim()) {
       setProfileError("Nomor telepon tidak boleh kosong.");
       return;
     }
     setProfileError("");
-    setSavedProfile((prev) => ({
-      ...prev,
-      nomorTelepon: nomorTelepon.trim(),
-      emailPemulihan: emailPemulihan.trim(),
-      avatarUrl: avatarPreview,
-    }));
-    showToast("Perubahan profil berhasil disimpan.");
+    try {
+      const res = await authService.updateProfile({
+        nomorTelepon: nomorTelepon.trim(),
+        emailPemulihan: emailPemulihan.trim(),
+        avatarUrl: avatarPreview || "",
+      });
+      if (res?.data) {
+        const mapped = buildProfileFromUser(res.data);
+        setSavedProfile(mapped);
+        updateUser(res.data);
+      }
+      showToast("Perubahan profil berhasil disimpan.");
+    } catch (err) {
+      setProfileError(err?.message || "Gagal menyimpan perubahan profil.");
+    }
   };
 
-  const handleSavePassword = (e) => {
+  const handleSavePassword = async (e) => {
     e.preventDefault();
     if (!currentPassword) {
       setPasswordError("Masukkan password saat ini.");
@@ -118,10 +156,15 @@ export default function ProfilDosen() {
       return;
     }
     setPasswordError("");
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-    showToast("Password berhasil diperbarui.");
+    try {
+      await authService.changePassword({ currentPassword, newPassword });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      showToast("Password berhasil diperbarui.");
+    } catch (err) {
+      setPasswordError(err?.message || "Gagal memperbarui password.");
+    }
   };
 
   return (
@@ -167,7 +210,13 @@ export default function ProfilDosen() {
                 {avatarPreview ? (
                   <img src={avatarPreview} alt="Avatar" className="w-full h-full object-cover" />
                 ) : (
-                  "MP"
+                  (savedProfile.namaLengkap || "DS")
+                    .split(" ")
+                    .filter(Boolean)
+                    .map((n) => n[0])
+                    .slice(0, 2)
+                    .join("")
+                    .toUpperCase()
                 )}
               </div>
               <button
@@ -235,11 +284,21 @@ export default function ProfilDosen() {
             <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wider flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-gray-400" /> Mata Kuliah Diampu
             </h3>
-            {savedProfile.mataKuliah.map((mk, i) => (
-              <div key={i} className="bg-[#EEF2FF]/60 border border-indigo-100 rounded-xl px-3 py-2 text-xs font-semibold text-[#4F46E5]">
-                {mk}
-              </div>
-            ))}
+            {coursesList.length > 0 ? (
+              coursesList.map((c) => (
+                <div key={c.id} className="bg-[#EEF2FF]/60 border border-indigo-100 rounded-xl px-3 py-2 text-xs font-semibold text-[#4F46E5]">
+                  {c.kodeMk} · {c.nama} ({c.kelas})
+                </div>
+              ))
+            ) : savedProfile.mataKuliah.length > 0 ? (
+              savedProfile.mataKuliah.map((mk, i) => (
+                <div key={i} className="bg-[#EEF2FF]/60 border border-indigo-100 rounded-xl px-3 py-2 text-xs font-semibold text-[#4F46E5]">
+                  {mk}
+                </div>
+              ))
+            ) : (
+              <p className="text-xs text-gray-400">Belum ada kelas yang diampu.</p>
+            )}
           </div>
         </div>
 
@@ -311,7 +370,7 @@ export default function ProfilDosen() {
               <ShieldCheck className="w-5 h-5 text-[#4F46E5]" />
               <div>
                 <h2 className="text-sm font-bold text-gray-900">Keamanan akun</h2>
-                <p className="text-xs text-gray-400 mt-0.5">Password terakhir diperbarui: {savedProfile.lastPasswordUpdate}</p>
+                <p className="text-xs text-gray-400 mt-0.5">Password terakhir diperbarui: {savedProfile.lastPasswordUpdateText}</p>
               </div>
             </div>
             <form onSubmit={handleSavePassword} className="space-y-4">
@@ -414,13 +473,13 @@ export default function ProfilDosen() {
               </div>
             </div>
             <p className="text-xs text-gray-600 leading-relaxed">
-              Anda akan keluar dari akun <span className="font-semibold text-gray-900">Dr. Maya Putri</span>. Semua perubahan yang belum disimpan akan hilang.
+              Anda akan keluar dari akun <span className="font-semibold text-gray-900">{savedProfile.namaLengkap}</span>. Semua perubahan yang belum disimpan akan hilang.
             </p>
             <div className="flex items-center justify-end gap-2.5">
               <button type="button" onClick={() => setShowLogoutModal(false)} className="px-4 py-2 border border-gray-200 hover:bg-gray-50 text-xs font-semibold text-gray-600 rounded-xl cursor-pointer">
                 Batal
               </button>
-              <button type="button" onClick={() => navigate("/login")} className="px-5 py-2 bg-red-600 hover:bg-red-700 text-xs font-semibold text-white rounded-xl shadow-xs cursor-pointer">
+              <button type="button" onClick={() => { logout(); }} className="px-5 py-2 bg-red-600 hover:bg-red-700 text-xs font-semibold text-white rounded-xl shadow-xs cursor-pointer">
                 Ya, keluar
               </button>
             </div>

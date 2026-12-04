@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ClipboardList,
@@ -17,91 +17,119 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-
-// Contoh struktur array kuis yang sedang berlangsung (untuk referensi integrasi BE & DB)
-const ACTIVE_QUIZZES_DASHBOARD = [
-  {
-    id: 1,
-    mataKuliah: "Basis Data",
-    kelas: "TI-3A",
-    judul: "Kuis Normalisasi",
-    jumlahSoal: 5,
-    durasiMenit: 30,
-    tanggalText: "24 Okt 2026, 09.00–12.00 WIB",
-  },
-  {
-    id: 4,
-    mataKuliah: "Pemrograman Web",
-    kelas: "TI-3A",
-    judul: "Kuis Layouting CSS & Tailwind",
-    jumlahSoal: 10,
-    durasiMenit: 25,
-    tanggalText: "24 Okt 2026, 10.00–13.00 WIB",
-  },
-  {
-    id: 5,
-    mataKuliah: "Jaringan Komputer",
-    kelas: "TI-3A",
-    judul: "Kuis Subnetting IPv4",
-    jumlahSoal: 8,
-    durasiMenit: 40,
-    tanggalText: "24 Okt 2026, 13.00–16.00 WIB",
-  },
-];
-
-const DEADLINE_TERDEKAT = [
-  {
-    id: 1,
-    judul: "Perancangan ERD",
-    mataKuliah: "Basis Data",
-    deadline: "26 Okt, 23.59 WIB",
-    sisaWaktu: "2 hari lagi",
-    status: "Belum dikumpulkan",
-    isSubmitted: false,
-  },
-  {
-    id: 2,
-    judul: "Halaman Web Responsif",
-    mataKuliah: "Pemrograman Web",
-    deadline: "28 Okt, 23.59 WIB",
-    sisaWaktu: "4 hari lagi",
-    status: "Sudah dikumpulkan",
-    isSubmitted: true,
-  },
-];
-
-const MATERI_TERBARU = [
-  {
-    id: 101,
-    judul: "Normalisasi 1NF–3NF",
-    sumber: "Google Drive",
-    mataKuliah: "Basis Data",
-    pertemuan: "Pertemuan 7",
-    tanggal: "23 Okt",
-  },
-  {
-    id: 201,
-    judul: "CSS Flexbox & Grid",
-    sumber: "Google Drive",
-    mataKuliah: "Pemrograman Web",
-    pertemuan: "Pertemuan 6",
-    tanggal: "22 Okt",
-  },
-  {
-    id: 102,
-    judul: "Modul Latihan Query SQL.pdf",
-    sumber: "PDF",
-    mataKuliah: "Basis Data",
-    pertemuan: "Pertemuan 6",
-    tanggal: "19 Okt",
-  },
-];
+import api, { resolveFileUrl } from "../services/api";
 
 export default function DashboardMahasiswa() {
   const navigate = useNavigate();
   const [toastMessage, setToastMessage] = useState(null);
   const [selectedQuizModal, setSelectedQuizModal] = useState(null);
   const [activeQuizIndex, setActiveQuizIndex] = useState(0);
+
+  const [dashboardData, setDashboardData] = useState(null);
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem("user");
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    setIsLoading(true);
+    Promise.all([
+      api.get("/dashboard/mahasiswa"),
+      api.get("/auth/me").catch(() => null),
+    ])
+      .then(([dashRes, meRes]) => {
+        setDashboardData(dashRes?.data || null);
+        const userFromApi =
+          meRes?.data?.user ||
+          meRes?.user ||
+          dashRes?.data?.user ||
+          null;
+        if (userFromApi) {
+          setCurrentUser(userFromApi);
+          localStorage.setItem("user", JSON.stringify(userFromApi));
+        }
+      })
+      .catch((err) => {
+        console.error("Gagal memuat dashboard mahasiswa:", err);
+      })
+      .finally(() => {
+        setIsLoading(false);
+      });
+  }, []);
+
+  const displayName =
+    currentUser?.namaLengkap ||
+    currentUser?.username ||
+    currentUser?.nama ||
+    currentUser?.name ||
+    dashboardData?.user?.namaLengkap ||
+    dashboardData?.user?.username ||
+    dashboardData?.user?.nama ||
+    "Mahasiswa";
+
+  const formattedSemester = currentUser?.semester
+    ? String(currentUser.semester).toLowerCase().startsWith("semester")
+      ? currentUser.semester
+      : `Semester ${currentUser.semester}`
+    : "";
+
+  const classInfo =
+    currentUser?.kelas && formattedSemester
+      ? `${currentUser.kelas} · ${formattedSemester}`
+      : currentUser?.kelas ||
+        dashboardData?.kelasInfo ||
+        "Portal Mahasiswa";
+
+  const ACTIVE_QUIZZES_DASHBOARD = dashboardData?.activeQuizzes || [];
+  const DEADLINE_TERDEKAT = (dashboardData?.upcomingAssignments || []).map((t) => ({
+    id: t.id || t._id,
+    judul: t.judul,
+    mataKuliah: t.mataKuliah,
+    deadline: t.deadline,
+    sisaWaktu: t.sisaWaktu || "Mendatang",
+    status: t.sudahKumpul ? "Sudah dikumpulkan" : "Belum dikumpulkan",
+    isSubmitted: Boolean(t.sudahKumpul),
+  }));
+  const MATERI_TERBARU = dashboardData?.recentMaterials || [];
+  const activeAttendanceSession =
+    dashboardData?.activeAttendanceSession ||
+    dashboardData?.activeAttendance ||
+    null;
+  const latestAchievement = dashboardData?.latestAchievement || null;
+
+  const totalPendingAssignments =
+    dashboardData?.stats?.tugasAktif ??
+    dashboardData?.stats?.unsubmittedAssignments ??
+    DEADLINE_TERDEKAT.filter((t) => !t.isSubmitted).length;
+  const nearestDeadlineText =
+    dashboardData?.stats?.nearestDeadline ||
+    (DEADLINE_TERDEKAT[0]?.deadline
+      ? `Deadline terdekat ${DEADLINE_TERDEKAT[0].deadline}`
+      : "Tidak ada deadline mendesak");
+
+  const totalMaterials =
+    dashboardData?.stats?.materiTersedia ??
+    dashboardData?.stats?.totalMaterials ??
+    MATERI_TERBARU.length;
+  const totalCourses =
+    dashboardData?.stats?.jumlahMataKuliah ??
+    dashboardData?.stats?.totalCourses ??
+    0;
+
+  const attendanceRate =
+    dashboardData?.stats?.persentaseKehadiran ??
+    dashboardData?.stats?.attendanceRate ??
+    0;
+  const attendanceSummaryText =
+    dashboardData?.stats?.attendanceSummary ||
+    (totalCourses > 0
+      ? `${dashboardData?.stats?.hadirCount ?? 0}/${dashboardData?.stats?.totalSelesai ?? 0} pertemuan hadir`
+      : "Belum ada kelas yang diikuti");
 
   const totalActiveQuizzes = ACTIVE_QUIZZES_DASHBOARD.length;
   const currentActiveQuiz =
@@ -112,10 +140,10 @@ export default function DashboardMahasiswa() {
     setTimeout(() => setToastMessage(null), 2600);
   };
 
-  // Trigger Fullscreen & Masuk ke Pengerjaan Kuis (identik dengan KuisMahasiswa.jsx)
+  // Trigger Fullscreen & Masuk ke Pengerjaan Kuis
   const handleStartFocusMode = async () => {
     if (!selectedQuizModal) return;
-    const quizId = selectedQuizModal.id;
+    const quizId = selectedQuizModal.id || selectedQuizModal._id;
 
     try {
       if (document.documentElement.requestFullscreen) {
@@ -147,7 +175,7 @@ export default function DashboardMahasiswa() {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-[24px] font-bold tracking-tight text-slate-800 sm:text-[26px]">
-            Selamat pagi, Nadia 👋
+            Selamat pagi, {displayName} 👋
           </h1>
           <p className="mt-1 text-[12px] text-slate-500 sm:text-[13px]">
             Satu langkah lebih dekat ke target belajarmu. Ini yang perlu kamu
@@ -156,7 +184,7 @@ export default function DashboardMahasiswa() {
         </div>
 
         <span className="self-start rounded-lg bg-indigo-50 px-3 py-1.5 text-[11px] font-semibold text-indigo-600 sm:self-auto">
-          TI-3A · Semester 3
+          {classInfo}
         </span>
       </div>
 
@@ -173,9 +201,11 @@ export default function DashboardMahasiswa() {
             </span>
             <ClipboardList size={16} className="text-indigo-500" />
           </div>
-          <p className="mt-3 text-[28px] font-bold text-slate-800">1</p>
+          <p className="mt-3 text-[28px] font-bold text-slate-800">
+            {isLoading ? "-" : totalPendingAssignments}
+          </p>
           <p className="mt-1 text-[11px] text-slate-400">
-            Deadline terdekat 26 Oktober
+            {nearestDeadlineText}
           </p>
         </Link>
 
@@ -189,10 +219,16 @@ export default function DashboardMahasiswa() {
             <ListChecks size={16} className="text-indigo-500" />
           </div>
           <p className="mt-3 text-[28px] font-bold text-slate-800">
-            {totalActiveQuizzes}
+            {isLoading ? "-" : totalActiveQuizzes}
           </p>
           <p className="mt-1 text-[11px] text-slate-400">
-            {currentActiveQuiz.judul.replace(/^Kuis\s+/i, "")} · Tutup 12.00 WIB
+            {currentActiveQuiz?.judul
+              ? `${currentActiveQuiz.judul.replace(/^Kuis\s+/i, "")}${
+                  currentActiveQuiz.tanggalText
+                    ? ` · ${currentActiveQuiz.tanggalText}`
+                    : ""
+                }`
+              : "Tidak ada kuis aktif"}
           </p>
         </Link>
 
@@ -205,9 +241,11 @@ export default function DashboardMahasiswa() {
             <span className="text-[12px] font-medium">Materi tersedia</span>
             <FolderOpen size={16} className="text-indigo-500" />
           </div>
-          <p className="mt-3 text-[28px] font-bold text-slate-800">8</p>
+          <p className="mt-3 text-[28px] font-bold text-slate-800">
+            {isLoading ? "-" : totalMaterials}
+          </p>
           <p className="mt-1 text-[11px] text-slate-400">
-            4 mata kuliah yang diikuti
+            {totalCourses} mata kuliah yang diikuti
           </p>
         </Link>
 
@@ -218,41 +256,56 @@ export default function DashboardMahasiswa() {
         >
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-[12px] font-medium">
-              Kehadiran Basis Data
+              Rata-rata kehadiran
             </span>
             <CalendarCheck size={16} className="text-indigo-500" />
           </div>
-          <p className="mt-3 text-[28px] font-bold text-slate-800">100%</p>
+          <p className="mt-3 text-[28px] font-bold text-slate-800">
+            {isLoading ? "-" : `${attendanceRate}%`}
+          </p>
           <p className="mt-1 text-[11px] text-slate-400">
-            6 dari 6 pertemuan selesai
+            {attendanceSummaryText}
           </p>
         </Link>
       </div>
 
       {/* Banner Alert Presensi */}
-      <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-emerald-200/80 bg-[#ECFDF5] px-5 py-4 sm:flex-row sm:items-center">
-        <div className="flex items-start gap-3.5 sm:items-center">
-          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100/80 text-emerald-700 sm:mt-0">
-            <CalendarCheck size={18} />
+      {activeAttendanceSession && (
+        <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-emerald-200/80 bg-[#ECFDF5] px-5 py-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3.5 sm:items-center">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100/80 text-emerald-700 sm:mt-0">
+              <CalendarCheck size={18} />
+            </div>
+            <div>
+              <p className="text-[13px] font-semibold text-slate-800">
+                {activeAttendanceSession.pesan ||
+                  "Kamu belum presensi pada sesi yang sedang dibuka."}
+              </p>
+              <p className="mt-0.5 text-[11px] font-medium text-emerald-700">
+                {activeAttendanceSession.mataKuliah}
+                {activeAttendanceSession.pertemuan
+                  ? ` · Pertemuan ${activeAttendanceSession.pertemuan}`
+                  : ""}
+                {activeAttendanceSession.batasWaktu
+                  ? ` · Sesi dibuka sampai ${activeAttendanceSession.batasWaktu}`
+                  : ""}
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="text-[13px] font-semibold text-slate-800">
-              Kamu belum presensi hari ini.
-            </p>
-            <p className="mt-0.5 text-[11px] font-medium text-emerald-700">
-              Basis Data · Pertemuan 7 · Sesi dibuka sampai 09.30 WIB.
-            </p>
-          </div>
-        </div>
 
-        <Link
-          to="/mahasiswa/absensi"
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-[12px] font-semibold text-slate-700 shadow-2xs transition hover:border-emerald-300 hover:text-emerald-700"
-        >
-          <ArrowRight size={14} />
-          <span>Isi presensi</span>
-        </Link>
-      </div>
+          <Link
+            to={
+              activeAttendanceSession.kodeMk
+                ? `/mahasiswa/absensi/${activeAttendanceSession.kodeMk}`
+                : "/mahasiswa/absensi"
+            }
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-[12px] font-semibold text-slate-700 shadow-2xs transition hover:border-emerald-300 hover:text-emerald-700"
+          >
+            <ArrowRight size={14} />
+            <span>Isi presensi</span>
+          </Link>
+        </div>
+      )}
 
       {/* Grid 2 Kolom Konten Bawah */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -273,44 +326,50 @@ export default function DashboardMahasiswa() {
               </Link>
             </div>
 
-            <div className="space-y-3">
-              {DEADLINE_TERDEKAT.map((tugas) => (
-                <Link
-                  key={tugas.id}
-                  to="/mahasiswa/tugas"
-                  className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition hover:border-indigo-200 hover:bg-indigo-50/20"
-                >
-                  <div className="flex items-center gap-3.5">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-                      <ClipboardList size={18} />
+            {DEADLINE_TERDEKAT.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 py-8 text-center text-[12px] text-slate-400">
+                Belum ada tugas dengan deadline mendatang.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {DEADLINE_TERDEKAT.map((tugas) => (
+                  <Link
+                    key={tugas.id}
+                    to="/mahasiswa/tugas"
+                    className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition hover:border-indigo-200 hover:bg-indigo-50/20"
+                  >
+                    <div className="flex items-center gap-3.5">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                        <ClipboardList size={18} />
+                      </div>
+                      <div>
+                        <h3 className="text-[13px] font-semibold text-slate-800">
+                          {tugas.judul}
+                        </h3>
+                        <p className="mt-0.5 text-[11px] text-slate-400">
+                          {tugas.mataKuliah} · {tugas.deadline}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <h3 className="text-[13px] font-semibold text-slate-800">
-                        {tugas.judul}
-                      </h3>
-                      <p className="mt-0.5 text-[11px] text-slate-400">
-                        {tugas.mataKuliah} · {tugas.deadline}
+
+                    <div className="text-right">
+                      <span className="inline-block rounded-md bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold text-amber-600">
+                        {tugas.sisaWaktu}
+                      </span>
+                      <p
+                        className={`mt-1 text-[10px] ${
+                          tugas.isSubmitted
+                            ? "font-medium text-emerald-600"
+                            : "text-slate-400"
+                        }`}
+                      >
+                        {tugas.status}
                       </p>
                     </div>
-                  </div>
-
-                  <div className="text-right">
-                    <span className="inline-block rounded-md bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold text-amber-600">
-                      {tugas.sisaWaktu}
-                    </span>
-                    <p
-                      className={`mt-1 text-[10px] ${
-                        tugas.isSubmitted
-                          ? "font-medium text-emerald-600"
-                          : "text-slate-400"
-                      }`}
-                    >
-                      {tugas.status}
-                    </p>
-                  </div>
-                </Link>
-              ))}
-            </div>
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Section: Materi Terbaru */}
@@ -328,73 +387,106 @@ export default function DashboardMahasiswa() {
               </Link>
             </div>
 
-            <div className="space-y-3">
-              {MATERI_TERBARU.map((materi) => {
-                const isDrive = materi.sumber === "Google Drive";
-                return (
-                  <div
-                    key={materi.id}
-                    className="flex flex-col justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition hover:border-slate-200 sm:flex-row sm:items-center"
-                  >
-                    <div className="flex items-center gap-3.5">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-                        {isDrive ? (
-                          <FolderClosed size={18} />
+            {MATERI_TERBARU.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 py-8 text-center text-[12px] text-slate-400">
+                Belum ada materi yang dibagikan.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {MATERI_TERBARU.map((materi) => {
+                  const isDrive = materi.sumber === "Google Drive";
+                  return (
+                    <div
+                      key={materi.id || materi._id}
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition hover:border-slate-200 sm:flex-row sm:items-center"
+                    >
+                      <div className="flex items-center gap-3.5">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                          {isDrive ? (
+                            <FolderClosed size={18} />
+                          ) : (
+                            <FileText size={18} />
+                          )}
+                        </div>
+                        <div>
+                          <h3 className="text-[13px] font-semibold text-slate-800">
+                            {materi.judul}
+                          </h3>
+                          <p className="mt-0.5 text-[11px] text-slate-400">
+                            {isDrive ? `${materi.sumber} · ` : ""}
+                            {materi.mataKuliah} · {materi.pertemuan} ·{" "}
+                            {materi.tanggal}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 self-end text-[11px] font-semibold text-indigo-600 sm:self-auto">
+                        {materi.url ? (
+                          <a
+                            href={resolveFileUrl(materi.url)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 hover:underline"
+                          >
+                            <span>{isDrive ? "Buka Drive" : "Buka"}</span>
+                            {isDrive && <ExternalLink size={11} />}
+                          </a>
                         ) : (
-                          <FileText size={18} />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              showToast(
+                                `Membuka "${materi.judul}" (${materi.sumber || "Dokumen"})...`
+                              )
+                            }
+                            className="inline-flex items-center gap-1 hover:underline"
+                          >
+                            <span>{isDrive ? "Buka Drive" : "Buka"}</span>
+                            {isDrive && <ExternalLink size={11} />}
+                          </button>
+                        )}
+                        <span className="text-slate-300">·</span>
+                        {materi.downloadUrl || materi.url ? (
+                          <a
+                            href={resolveFileUrl(materi.downloadUrl || materi.url)}
+                            target="_blank"
+                            rel="noreferrer"
+                            download
+                            className="inline-flex items-center gap-1 hover:underline"
+                          >
+                            <span>Unduh</span>
+                            <Download size={11} />
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              showToast(`Mengunduh "${materi.judul}"...`)
+                            }
+                            className="inline-flex items-center gap-1 hover:underline"
+                          >
+                            <span>Unduh</span>
+                            <Download size={11} />
+                          </button>
                         )}
                       </div>
-                      <div>
-                        <h3 className="text-[13px] font-semibold text-slate-800">
-                          {materi.judul}
-                        </h3>
-                        <p className="mt-0.5 text-[11px] text-slate-400">
-                          {isDrive ? `${materi.sumber} · ` : ""}
-                          {materi.mataKuliah} · {materi.pertemuan} ·{" "}
-                          {materi.tanggal}
-                        </p>
-                      </div>
                     </div>
-
-                    <div className="flex items-center gap-2 self-end text-[11px] font-semibold text-indigo-600 sm:self-auto">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          showToast(
-                            `Membuka "${materi.judul}" (${materi.sumber})...`
-                          )
-                        }
-                        className="inline-flex items-center gap-1 hover:underline"
-                      >
-                        <span>{isDrive ? "Buka Drive" : "Buka"}</span>
-                        {isDrive && <ExternalLink size={11} />}
-                      </button>
-                      <span className="text-slate-300">·</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          showToast(`Mengunduh "${materi.judul}"...`)
-                        }
-                        className="inline-flex items-center gap-1 hover:underline"
-                      >
-                        <span>Unduh</span>
-                        <Download size={11} />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 
         {/* Kolom Kanan (4/12): Kuis Berlangsung (Karousel), Pencapaian, Info Bantuan */}
         <div className="space-y-6 lg:col-span-4">
-          {/* Card Kuis Sedang Berlangsung (Otomatis jadi Karousel jika > 1 kuis) */}
+          {/* Card Kuis Sedang Berlangsung */}
           <div className="rounded-2xl bg-[#1A1B41] p-6 text-white shadow-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-block rounded-md bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-800">
-                Kuis sedang berlangsung
+                {currentActiveQuiz
+                  ? "Kuis sedang berlangsung"
+                  : "Status kuis"}
               </span>
 
               {totalActiveQuizzes > 1 && (
@@ -404,29 +496,53 @@ export default function DashboardMahasiswa() {
               )}
             </div>
 
-            <h2 className="mt-4 text-[20px] font-bold tracking-tight">
-              {currentActiveQuiz.judul}
-            </h2>
+            {currentActiveQuiz ? (
+              <>
+                <h2 className="mt-4 text-[20px] font-bold tracking-tight">
+                  {currentActiveQuiz.judul}
+                </h2>
 
-            <div className="mt-3 space-y-1 text-[11px] text-slate-300">
-              <p>
-                {currentActiveQuiz.mataKuliah} · {currentActiveQuiz.kelas}
-              </p>
-              <p>
-                {currentActiveQuiz.jumlahSoal} soal ·{" "}
-                {currentActiveQuiz.durasiMenit} menit
-              </p>
-              <p>{currentActiveQuiz.tanggalText}</p>
-            </div>
+                <div className="mt-3 space-y-1 text-[11px] text-slate-300">
+                  <p>
+                    {currentActiveQuiz.mataKuliah}
+                    {currentActiveQuiz.kelas
+                      ? ` · ${currentActiveQuiz.kelas}`
+                      : ""}
+                  </p>
+                  <p>
+                    {currentActiveQuiz.jumlahSoal} soal ·{" "}
+                    {currentActiveQuiz.durasiMenit} menit
+                  </p>
+                  <p>{currentActiveQuiz.tanggalText}</p>
+                </div>
 
-            <button
-              type="button"
-              onClick={() => setSelectedQuizModal(currentActiveQuiz)}
-              className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#4F46E5] text-[12px] font-semibold text-white transition hover:bg-indigo-500 active:scale-[0.99]"
-            >
-              <ArrowRight size={15} />
-              <span>Kerjakan kuis</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedQuizModal(currentActiveQuiz)}
+                  className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#4F46E5] text-[12px] font-semibold text-white transition hover:bg-indigo-500 active:scale-[0.99]"
+                >
+                  <ArrowRight size={15} />
+                  <span>Kerjakan kuis</span>
+                </button>
+              </>
+            ) : (
+              <div className="mt-4">
+                <h2 className="text-[18px] font-bold tracking-tight text-white">
+                  Belum ada kuis aktif
+                </h2>
+                <p className="mt-2 text-[11px] leading-relaxed text-slate-300">
+                  Saat ini belum ada jadwal kuis yang sedang berlangsung. Cek
+                  halaman kuis untuk melihat riwayat atau jadwal mendatang.
+                </p>
+                <Link
+                  to="/mahasiswa/kuis"
+                  className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-white/10 text-[12px] font-semibold text-white transition hover:bg-white/20"
+                >
+                  <ArrowRight size={15} />
+                  <span>Lihat daftar kuis</span>
+                </Link>
+              </div>
+            )}
 
             {/* Kontrol Navigasi Karousel (Muncul saat kuis aktif > 1) */}
             {totalActiveQuizzes > 1 && (
@@ -434,7 +550,7 @@ export default function DashboardMahasiswa() {
                 <div className="flex items-center gap-1.5">
                   {ACTIVE_QUIZZES_DASHBOARD.map((quizItem, idx) => (
                     <button
-                      key={quizItem.id}
+                      key={quizItem.id || quizItem._id}
                       type="button"
                       aria-label={`Lihat ${quizItem.judul}`}
                       onClick={() => setActiveQuizIndex(idx)}
@@ -475,21 +591,33 @@ export default function DashboardMahasiswa() {
               Pencapaian terbaru
             </h2>
 
-            <div className="mt-4 flex items-center gap-4">
-              <span className="text-[32px] font-bold text-indigo-600">88</span>
-              <div>
-                <p className="text-[13px] font-bold text-slate-800">
-                  Latihan Query SQL
-                </p>
-                <p className="text-[11px] text-slate-400">
-                  Nilai terbit 23 Oktober
-                </p>
-              </div>
-            </div>
+            {latestAchievement ? (
+              <>
+                <div className="mt-4 flex items-center gap-4">
+                  <span className="text-[32px] font-bold text-indigo-600">
+                    {latestAchievement.nilai}
+                  </span>
+                  <div>
+                    <p className="text-[13px] font-bold text-slate-800">
+                      {latestAchievement.judul}
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      {latestAchievement.terbitText || latestAchievement.tanggalTerbit}
+                    </p>
+                  </div>
+                </div>
 
-            <p className="mt-3 text-[11px] italic leading-relaxed text-slate-500">
-              “Query sudah tepat. Perhatikan konsistensi penulisan alias tabel.”
-            </p>
+                {latestAchievement.feedback && (
+                  <p className="mt-3 text-[11px] italic leading-relaxed text-slate-500">
+                    “{latestAchievement.feedback}”
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="mt-3 text-[12px] leading-relaxed text-slate-400">
+                Belum ada nilai tugas atau kuis yang diterbitkan.
+              </p>
+            )}
 
             <Link
               to="/mahasiswa/tugas"

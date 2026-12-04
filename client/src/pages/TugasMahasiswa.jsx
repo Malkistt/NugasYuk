@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
 import {
   Search,
   SlidersHorizontal,
@@ -12,149 +12,21 @@ import {
   X,
   Clock,
 } from "lucide-react";
+import tugasService from "../services/tugasService";
+import { resolveFileUrl } from "../services/api";
 
-// Waktu simulasi saat ini (sesuai tanggal pada desain Navbar: 24 Okt 2026, 09.00 WIB)
-// Catatan BE/FE: Saat integrasi real-time, ganti dengan Date.now()
-const CURRENT_SIMULATED_TIME = new Date("2026-10-24T09:00:00").getTime();
-
-// Data mentah terstruktur sebagai referensi kontrak data untuk Backend & Database
-const INITIAL_TUGAS = [
-  {
-    id: 1,
-    kodeMk: "IF203",
-    mataKuliah: "Basis Data",
-    kelas: "TI-3A",
-    dosen: "Dr. Maya Putri, M.Kom.",
-    judul: "Perancangan ERD",
-    deadlineText: "26 Okt 2026, 23.59 WIB",
-    deadlineFull: "Senin, 26 Oktober 2026 · 23.59 WIB",
-    deadlineTimestamp: new Date("2026-10-26T23:59:00").getTime(),
-    sisaWaktu: "2 hari lagi",
-    status: "belum_dikumpulkan", // Enum: 'belum_dikumpulkan' | 'dikumpulkan' | 'sudah_dinilai'
-    deskripsi: "Rancang ERD untuk sistem perpustakaan digital.",
-    instruksi: [
-      "Identifikasi minimal 5 entitas beserta atributnya.",
-      "Tentukan primary key, foreign key, dan kardinalitas.",
-      "Jelaskan relasi dan asumsi desain Anda.",
-    ],
-    catatanFormat:
-      "Kumpulkan diagram dan penjelasan dalam satu berkas PDF. Gunakan format nama: NIM_Nama_ERD.pdf.",
-    formatAllowed: "PDF",
-    maxSize: "Maksimal 20 MB",
-    lampiran: {
-      nama: "Panduan_Perancangan_ERD.pdf",
-      info: "PDF · 2,4 MB",
-    },
-    submission: null,
-    penilaian: null,
-  },
-  {
-    id: 2,
-    kodeMk: "IF205",
-    mataKuliah: "Pemrograman Web",
-    kelas: "TI-3A",
-    dosen: "Budi Santoso, M.T.",
-    judul: "Halaman Web Responsif",
-    deadlineText: "28 Okt 2026, 23.59 WIB",
-    deadlineFull: "Rabu, 28 Oktober 2026 · 23.59 WIB",
-    deadlineTimestamp: new Date("2026-10-28T23:59:00").getTime(),
-    sisaWaktu: "4 hari lagi",
-    status: "dikumpulkan",
-    deskripsi:
-      "Bangun halaman landing page responsif menggunakan Tailwind CSS atau CSS Grid & Flexbox.",
-    instruksi: [
-      "Pastikan tampilan mendukung layar mobile (360px) hingga desktop (1440px).",
-      "Gunakan semantic HTML5 yang baik.",
-      "Sertakan aset gambar dan file CSS terstruktur.",
-    ],
-    catatanFormat:
-      "Kompres seluruh folder proyek dalam satu berkas ZIP. Format nama: NIM_Nama_Web.zip.",
-    formatAllowed: "ZIP",
-    maxSize: "Maksimal 25 MB",
-    lampiran: {
-      nama: "Spesifikasi_UI_Web.pdf",
-      info: "PDF · 1,8 MB",
-    },
-    submission: {
-      fileName: "231011024_Nadia_Web.zip",
-      fileInfo: "ZIP · 4,2 MB",
-      submittedAt: "24 Okt, 08.10 WIB",
-      batasGanti: "28 Oktober, 23.59 WIB",
-    },
-    penilaian: null,
-  },
-  {
-    id: 3,
-    kodeMk: "IF203",
-    mataKuliah: "Basis Data",
-    kelas: "TI-3A",
-    dosen: "Dr. Maya Putri, M.Kom.",
-    judul: "Latihan Query SQL",
-    deadlineText: "21 Okt 2026, 23.59 WIB",
-    deadlineFull: "Rabu, 21 Oktober 2026 · 23.59 WIB",
-    deadlineTimestamp: new Date("2026-10-21T23:59:00").getTime(),
-    sisaWaktu: "Selesai",
-    status: "sudah_dinilai",
-    deskripsi:
-      "Kerjakan 10 studi kasus query SQL meliputi SELECT, JOIN, GROUP BY, dan Subquery.",
-    instruksi: [
-      "Sertakan screenshot hasil eksekusi query pada DBMS.",
-      "Tulis sintaks SQL dengan rapi dan beri komentar penjelasan.",
-    ],
-    catatanFormat:
-      "Kumpulkan laporan dalam format PDF dengan nama: NIM_Nama_SQL.pdf.",
-    formatAllowed: "PDF",
-    maxSize: "Maksimal 15 MB",
-    lampiran: {
-      nama: "Studi_Kasus_SQL.pdf",
-      info: "PDF · 1,1 MB",
-    },
-    submission: {
-      fileName: "231011024_Nadia_SQL.pdf",
-      fileInfo: "Dikumpulkan 21 Okt, 20.15 WIB",
-      submittedAt: "21 Okt, 20.15 WIB",
-      batasGanti: "21 Oktober, 23.59 WIB",
-    },
-    penilaian: {
-      nilai: 88,
-      terbitAt: "Terbit 23 Okt 2026, 14.30",
-      feedback:
-        "Query sudah tepat. Perhatikan konsistensi penulisan alias tabel.",
-    },
-  },
-  {
-    id: 4,
-    kodeMk: "IF205",
-    mataKuliah: "Pemrograman Web",
-    kelas: "TI-3A",
-    dosen: "Budi Santoso, M.T.",
-    judul: "Validasi Form JavaScript",
-    deadlineText: "02 Nov 2026, 23.59 WIB",
-    deadlineFull: "Senin, 2 November 2026 · 23.59 WIB",
-    deadlineTimestamp: new Date("2026-11-02T23:59:00").getTime(),
-    sisaWaktu: "9 hari lagi",
-    status: "belum_dikumpulkan",
-    deskripsi:
-      "Implementasikan validasi input sisi klien menggunakan JavaScript DOM.",
-    instruksi: [
-      "Validasi format email kampus dan kekuatan password.",
-      "Tampilkan pesan error secara real-time di bawah input.",
-    ],
-    catatanFormat: "Unggah berkas dalam format ZIP.",
-    formatAllowed: "ZIP",
-    maxSize: "Maksimal 10 MB",
-    lampiran: {
-      nama: "Modul_DOM_Validation.pdf",
-      info: "PDF · 950 KB",
-    },
-    submission: null,
-    penilaian: null,
-  },
-];
+const stripUnsafeHtml = (html = "") => {
+  if (!html) return "";
+  return html
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
+    .replace(/\son\w+="[^"]*"/gi, "")
+    .replace(/\son\w+='[^']*'/gi, "");
+};
 
 export default function TugasMahasiswa() {
-  const [tugasList, setTugasList] = useState(INITIAL_TUGAS);
-  const [selectedId, setSelectedId] = useState(INITIAL_TUGAS[0].id);
+  const [tugasList, setTugasList] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedId, setSelectedId] = useState(null);
   const [activeTab, setActiveTab] = useState("semua"); // 'semua' | 'belum_dikumpulkan' | 'dikumpulkan' | 'sudah_dinilai'
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedMk, setSelectedMk] = useState("Semua mata kuliah");
@@ -166,15 +38,39 @@ export default function TugasMahasiswa() {
   const [toastMsg, setToastMsg] = useState("");
   const fileInputRef = useRef(null);
 
+  const fetchTugas = async () => {
+    try {
+      setLoading(true);
+      const res = await tugasService.getStudentAssignments();
+      const items = Array.isArray(res?.data) ? res.data : [];
+      setTugasList(items);
+      if (items.length > 0) {
+        setSelectedId((prev) => (prev && items.some((t) => t.id === prev) ? prev : items[0].id));
+      } else {
+        setSelectedId(null);
+      }
+    } catch (err) {
+      console.error("Gagal memuat tugas mahasiswa:", err);
+      setTugasList([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchTugas();
+  }, []);
+
   // Tugas yang sedang dibuka/dipilih saat ini
   const activeTask = useMemo(
-    () => tugasList.find((t) => t.id === selectedId) || tugasList[0],
+    () => tugasList.find((t) => t.id === selectedId) || tugasList[0] || null,
     [tugasList, selectedId]
   );
 
   // Cek apakah tugas yang sedang dibuka masih dalam masa tenggang revisi (sebelum deadline)
-  const isBeforeDeadline =
-    activeTask.deadlineTimestamp > CURRENT_SIMULATED_TIME;
+  const isBeforeDeadline = activeTask
+    ? new Date(activeTask.deadlineTimestamp).getTime() > Date.now()
+    : false;
 
   // LOGIKA PENGUMPULAN AKTIF (Global Ringkasan):
   // Mengambil SEMUA tugas dengan status 'dikumpulkan' yang BELUM melewati batas deadline.
@@ -183,15 +79,15 @@ export default function TugasMahasiswa() {
       tugasList.filter(
         (t) =>
           t.status === "dikumpulkan" &&
-          t.deadlineTimestamp > CURRENT_SIMULATED_TIME
+          new Date(t.deadlineTimestamp).getTime() > Date.now()
       ),
     [tugasList]
   );
 
   // Daftar mata kuliah unik untuk dropdown filter
   const mataKuliahOptions = useMemo(() => {
-    const unique = Array.from(new Set(tugasList.map((t) => t.mataKuliah)));
-    return ["Semua mata kuliah", ...unique];
+    const unique = Array.from(new Set(tugasList.map((t) => t.mataKuliah || t.mk)));
+    return ["Semua mata kuliah", ...unique.filter(Boolean)];
   }, [tugasList]);
 
   // Hitung badge jumlah masing-masing tab status
@@ -213,17 +109,19 @@ export default function TugasMahasiswa() {
       .filter((item) => {
         const matchTab = activeTab === "semua" || item.status === activeTab;
         const matchMk =
-          selectedMk === "Semua mata kuliah" || item.mataKuliah === selectedMk;
+          selectedMk === "Semua mata kuliah" || (item.mataKuliah || item.mk) === selectedMk;
         const matchSearch =
-          item.judul.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          item.mataKuliah.toLowerCase().includes(searchQuery.toLowerCase());
+          (item.judul || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+          (item.mataKuliah || item.mk || "").toLowerCase().includes(searchQuery.toLowerCase());
         return matchTab && matchMk && matchSearch;
       })
       .sort((a, b) => {
+        const timeA = new Date(a.deadlineTimestamp).getTime();
+        const timeB = new Date(b.deadlineTimestamp).getTime();
         if (sortBy === "terdekat") {
-          return a.deadlineTimestamp - b.deadlineTimestamp;
+          return timeA - timeB;
         }
-        return b.deadlineTimestamp - a.deadlineTimestamp;
+        return timeB - timeA;
       });
   }, [tugasList, activeTab, selectedMk, searchQuery, sortBy]);
 
@@ -242,35 +140,22 @@ export default function TugasMahasiswa() {
     }
   };
 
-  // Handler simulasi unggah atau ganti berkas tugas
-  const handleUploadSubmit = () => {
-    if (!selectedFile) return;
+  // Handler unggah atau ganti berkas tugas
+  const handleUploadSubmit = async () => {
+    if (!selectedFile || !activeTask?.id) return;
 
-    const sizeInMB = (selectedFile.size / (1024 * 1024)).toFixed(1);
-    const ext = selectedFile.name.split(".").pop().toUpperCase();
-
-    setTugasList((prev) =>
-      prev.map((item) => {
-        if (item.id === activeTask.id) {
-          return {
-            ...item,
-            status: "dikumpulkan",
-            submission: {
-              fileName: selectedFile.name,
-              fileInfo: `${ext} · ${sizeInMB === "0.0" ? "0,5" : sizeInMB} MB`,
-              submittedAt: "Baru saja",
-              batasGanti: item.deadlineText,
-            },
-          };
-        }
-        return item;
-      })
-    );
-
-    setSelectedFile(null);
-    setIsReplacing(false);
-    setToastMsg(`Berkas "${selectedFile.name}" berhasil dikumpulkan!`);
-    setTimeout(() => setToastMsg(""), 3500);
+    try {
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+      await tugasService.submitAssignment(activeTask.id, formData);
+      await fetchTugas();
+      setSelectedFile(null);
+      setIsReplacing(false);
+      setToastMsg(`Berkas "${selectedFile.name}" berhasil dikumpulkan!`);
+      setTimeout(() => setToastMsg(""), 3500);
+    } catch (err) {
+      alert(err?.message || "Gagal mengumpulkan tugas");
+    }
   };
 
   // Helper badge status pada kartu daftar tugas
@@ -403,6 +288,15 @@ export default function TugasMahasiswa() {
       </div>
 
       {/* Main Content Grid: Kiri (5/12 atau 4/12) & Kanan (7/12 atau 8/12) */}
+      {loading ? (
+        <div className="rounded-2xl border border-slate-200/80 bg-white py-14 text-center text-[13px] text-slate-400">
+          Memuat daftar tugas dari database...
+        </div>
+      ) : !activeTask ? (
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-white py-14 text-center text-[13px] text-slate-400">
+          Belum ada tugas untuk kelas yang Anda ikuti.
+        </div>
+      ) : (
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {/* ================= KOLOM KIRI ================= */}
         <div className="space-y-5 lg:col-span-5 xl:col-span-4">
@@ -503,12 +397,16 @@ export default function TugasMahasiswa() {
                         </p>
                       </div>
                     </div>
-                    <a
-                      href="#buka-nilai"
-                      className="ml-2 shrink-0 text-[11px] font-semibold text-indigo-600 hover:underline"
-                    >
-                      Buka
-                    </a>
+                    {(activeTask.submission.fileUrl || activeTask.submission.link) && (
+                      <a
+                        href={resolveFileUrl(activeTask.submission.fileUrl || activeTask.submission.link)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="ml-2 shrink-0 text-[11px] font-semibold text-indigo-600 hover:underline"
+                      >
+                        Buka
+                      </a>
+                    )}
                   </div>
                 )}
               </div>
@@ -580,12 +478,17 @@ export default function TugasMahasiswa() {
                           </p>
                         </div>
                       </div>
-                      <a
-                        href="#unduh-aktif"
-                        className="ml-2 shrink-0 text-[11px] font-semibold text-indigo-600 hover:underline"
-                      >
-                        Unduh
-                      </a>
+                      {(task.submission?.fileUrl || task.submission?.link) && (
+                        <a
+                          href={resolveFileUrl(task.submission.fileUrl || task.submission.link)}
+                          target="_blank"
+                          rel="noreferrer"
+                          download
+                          className="ml-2 shrink-0 text-[11px] font-semibold text-indigo-600 hover:underline"
+                        >
+                          Unduh
+                        </a>
+                      )}
                     </div>
 
                     <p className="mt-2.5 text-[10px] leading-relaxed text-slate-400">
@@ -639,17 +542,26 @@ export default function TugasMahasiswa() {
 
             {/* Deskripsi & Langkah Pengerjaan */}
             <div className="mt-5 space-y-3 text-[13px] leading-relaxed text-slate-600">
-              <p>{activeTask.deskripsi}</p>
-              <ol className="list-decimal space-y-1 pl-5">
-                {activeTask.instruksi.map((step, index) => (
-                  <li key={index}>{step}</li>
-                ))}
-              </ol>
-              <p className="pt-1">{activeTask.catatanFormat}</p>
+              {activeTask.deskripsi && (
+                <div
+                  className="prose-sm max-w-none [&_ul]:list-disc [&_ul]:pl-5 [&_a]:text-indigo-600 [&_a]:underline"
+                  dangerouslySetInnerHTML={{ __html: stripUnsafeHtml(activeTask.deskripsi) }}
+                />
+              )}
+              {Array.isArray(activeTask.instruksi) && activeTask.instruksi.length > 0 && (
+                <ol className="list-decimal space-y-1 pl-5">
+                  {activeTask.instruksi.map((step, index) => (
+                    <li key={index}>{step}</li>
+                  ))}
+                </ol>
+              )}
+              {activeTask.catatanFormat && (
+                <p className="pt-1">{activeTask.catatanFormat}</p>
+              )}
             </div>
 
             {/* File Panduan Dosen */}
-            {activeTask.lampiran && (
+            {activeTask.lampiran && activeTask.lampiran.nama && (
               <div className="mt-6 flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
                 <div className="flex min-w-0 items-center gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
@@ -665,15 +577,28 @@ export default function TugasMahasiswa() {
                   </div>
                 </div>
 
-                <div className="ml-3 flex shrink-0 items-center gap-2 text-[11px] font-semibold text-indigo-600">
-                  <a href="#buka-panduan" className="hover:underline">
-                    Buka
-                  </a>
-                  <span className="text-slate-300">·</span>
-                  <a href="#unduh-panduan" className="hover:underline">
-                    Unduh
-                  </a>
-                </div>
+                {activeTask.lampiran.url && (
+                  <div className="ml-3 flex shrink-0 items-center gap-2 text-[11px] font-semibold text-indigo-600">
+                    <a
+                      href={resolveFileUrl(activeTask.lampiran.url)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="hover:underline"
+                    >
+                      Buka
+                    </a>
+                    <span className="text-slate-300">·</span>
+                    <a
+                      href={resolveFileUrl(activeTask.lampiran.url)}
+                      target="_blank"
+                      rel="noreferrer"
+                      download
+                      className="hover:underline"
+                    >
+                      Unduh
+                    </a>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -807,12 +732,17 @@ export default function TugasMahasiswa() {
                       </p>
                     </div>
                   </div>
-                  <a
-                    href="#unduh-berkas"
-                    className="text-[11px] font-semibold text-indigo-600 hover:underline"
-                  >
-                    Unduh
-                  </a>
+                  {(activeTask.submission?.fileUrl || activeTask.submission?.link) && (
+                    <a
+                      href={resolveFileUrl(activeTask.submission.fileUrl || activeTask.submission.link)}
+                      target="_blank"
+                      rel="noreferrer"
+                      download
+                      className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                    >
+                      Unduh
+                    </a>
+                  )}
                 </div>
 
                 {isBeforeDeadline ? (
@@ -866,18 +796,24 @@ export default function TugasMahasiswa() {
                       </p>
                     </div>
                   </div>
-                  <a
-                    href="#unduh-final"
-                    className="text-[11px] font-semibold text-indigo-600 hover:underline"
-                  >
-                    Unduh
-                  </a>
+                  {(activeTask.submission?.fileUrl || activeTask.submission?.link) && (
+                    <a
+                      href={resolveFileUrl(activeTask.submission.fileUrl || activeTask.submission.link)}
+                      target="_blank"
+                      rel="noreferrer"
+                      download
+                      className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                    >
+                      Unduh
+                    </a>
+                  )}
                 </div>
               </div>
             )}
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

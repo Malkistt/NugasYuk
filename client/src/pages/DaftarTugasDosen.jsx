@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   Plus, 
@@ -12,6 +12,7 @@ import {
   Info 
 } from 'lucide-react';
 import { getSystemDateIndonesian } from '../utils/dateHelper';
+import tugasService from '../services/tugasService';
 
 const DaftarTugasDosen = () => {
   const navigate = useNavigate();
@@ -23,107 +24,98 @@ const DaftarTugasDosen = () => {
   const [selectedStatus, setSelectedStatus] = useState('semua');
   const [sortOrder, setSortOrder] = useState('deadline');
 
-  // Data Dummy Statistik Kelola Tugas
+  const [tugasList, setTugasList] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  const fetchTugas = async () => {
+    try {
+      setLoading(true);
+      const res = await tugasService.getAssignments();
+      if (res?.data) {
+        setTugasList(res.data);
+      }
+    } catch (err) {
+      console.error('Gagal mengambil daftar tugas:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchTugas();
+  }, []);
+
+  // Data Statistik Kelola Tugas Dinamis
   const stats = [
     {
       title: 'Semua tugas',
-      value: '4',
-      subtext: '2 mata kuliah · Kelas TI-3A',
-      icon: BarChart2
+      value: String(tugasList.length),
+      subtext: 'Seluruh mata kuliah aktif',
+      icon: BarChart2,
     },
     {
       title: 'Tugas aktif',
-      value: '2',
-      subtext: 'Deadline terdekat 26 Oktober',
-      icon: Clock
+      value: String(tugasList.filter((t) => t.statusCode === 'aktif').length),
+      subtext: 'Batas waktu pengerjaan terbuka',
+      icon: Clock,
     },
     {
       title: 'Menunggu penilaian',
-      value: '33',
-      subtext: '24 ERD · 8 SQL · 1 Web',
-      icon: FileText
+      value: String(
+        tugasList.reduce((acc, t) => acc + (t.belumDinilai || 0), 0)
+      ),
+      subtext: 'Pengumpulan butuh dinilai',
+      icon: FileText,
     },
     {
       title: 'Tugas draf',
-      value: '1',
+      value: String(tugasList.filter((t) => t.statusCode === 'draf').length),
       subtext: 'Belum terlihat oleh mahasiswa',
-      icon: FileEdit
-    }
+      icon: FileEdit,
+    },
   ];
 
-  // Data Dummy Daftar Tugas 
-  const [tugasList, setTugasList] = useState([
-    {
-      id: 1,
-      judul: 'Perancangan ERD',
-      mk: 'Basis Data · TI-3A',
-      deadlineDate: '26 Okt 2026',
-      deadlineTime: '23.59 WIB',
-      status: 'Aktif',
-      statusCode: 'aktif',
-      pengumpulanMain: '24/32 mahasiswa',
-      pengumpulanSub: '8 belum mengumpulkan',
-      badgeClass: 'bg-[#EAF8F1] text-[#10B981]'
-    },
-    {
-      id: 2,
-      judul: 'Halaman Web Responsif',
-      mk: 'Pemrograman Web · TI-3A',
-      deadlineDate: '28 Okt 2026',
-      deadlineTime: '23.59 WIB',
-      status: 'Aktif',
-      statusCode: 'aktif',
-      pengumpulanMain: '1/32 mahasiswa',
-      pengumpulanSub: '31 belum mengumpulkan',
-      badgeClass: 'bg-[#EAF8F1] text-[#10B981]'
-    },
-    {
-      id: 3,
-      judul: 'Latihan Query SQL',
-      mk: 'Basis Data · TI-3A',
-      deadlineDate: '21 Okt 2026',
-      deadlineTime: '23.59 WIB',
-      status: 'Penilaian',
-      statusCode: 'penilaian',
-      pengumpulanMain: '32/32 · 2 terlambat',
-      pengumpulanSub: '24/32 sudah dinilai',
-      badgeClass: 'bg-[#FEF3C7] text-[#D97706]'
-    },
-    {
-      id: 4,
-      judul: 'Studi Kasus Normalisasi',
-      mk: 'Basis Data · TI-3A',
-      deadlineDate: '2 Nov 2026',
-      deadlineTime: '23.59 WIB',
-      status: 'Draf',
-      statusCode: 'draf',
-      pengumpulanMain: 'Belum diterbitkan',
-      pengumpulanSub: '',
-      badgeClass: 'bg-gray-100 text-gray-600'
-    }
-  ]);
-
   // Handler Hapus Tugas
-  const handleDeleteTugas = (id, judul) => {
+  const handleDeleteTugas = async (id, judul) => {
     if (window.confirm(`Apakah Anda yakin ingin menghapus tugas "${judul}"?`)) {
-      setTugasList(prev => prev.filter(t => t.id !== id));
+      try {
+        await tugasService.deleteAssignment(id);
+        setTugasList((prev) => prev.filter((t) => t.id !== id));
+      } catch (err) {
+        alert(err?.message || 'Gagal menghapus tugas');
+      }
     }
   };
 
   // Filter List
-  const filteredTugas = tugasList.filter(tugas => {
-    const matchTab = 
-      activeTab === 'semua' ? true :
-      activeTab === 'aktif' ? tugas.statusCode === 'aktif' :
-      activeTab === 'penilaian' ? tugas.statusCode === 'penilaian' :
-      activeTab === 'draf' ? tugas.statusCode === 'draf' : true;
+  const counts = {
+    semua: tugasList.length,
+    aktif: tugasList.filter((t) => t.statusCode === 'aktif').length,
+    penilaian: tugasList.filter((t) => t.statusCode === 'penilaian').length,
+    draf: tugasList.filter((t) => t.statusCode === 'draf').length,
+  };
 
-    const matchStatus = selectedStatus === 'semua' || tugas.statusCode === selectedStatus;
-    const matchSearch = tugas.judul.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                        tugas.mk.toLowerCase().includes(searchQuery.toLowerCase());
+  const filteredTugas = tugasList
+    .filter((tugas) => {
+      const matchTab =
+        activeTab === 'semua' ? true :
+        activeTab === 'aktif' ? tugas.statusCode === 'aktif' :
+        activeTab === 'penilaian' ? tugas.statusCode === 'penilaian' :
+        activeTab === 'draf' ? tugas.statusCode === 'draf' : true;
 
-    return matchTab && matchStatus && matchSearch;
-  });
+      const matchStatus = selectedStatus === 'semua' || tugas.statusCode === selectedStatus;
+      const matchSearch =
+        (tugas.judul || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (tugas.mk || '').toLowerCase().includes(searchQuery.toLowerCase());
+
+      return matchTab && matchStatus && matchSearch;
+    })
+    .sort((a, b) => {
+      if (sortOrder === 'nama') {
+        return (a.judul || '').localeCompare(b.judul || '');
+      }
+      return new Date(a.deadlineTimestamp || 0) - new Date(b.deadlineTimestamp || 0);
+    });
 
   return (
     <div className="space-y-6">
@@ -190,7 +182,7 @@ const DaftarTugasDosen = () => {
                 : 'text-gray-500 hover:text-gray-900'
             }`}
           >
-            Semua (4)
+            Semua ({counts.semua})
           </button>
           <button 
             type="button"
@@ -201,7 +193,7 @@ const DaftarTugasDosen = () => {
                 : 'text-gray-500 hover:text-gray-900'
             }`}
           >
-            Aktif (2)
+            Aktif ({counts.aktif})
           </button>
           <button 
             type="button"
@@ -212,7 +204,7 @@ const DaftarTugasDosen = () => {
                 : 'text-gray-500 hover:text-gray-900'
             }`}
           >
-            Penilaian (1)
+            Penilaian ({counts.penilaian})
           </button>
           <button 
             type="button"
@@ -223,7 +215,7 @@ const DaftarTugasDosen = () => {
                 : 'text-gray-500 hover:text-gray-900'
             }`}
           >
-            Draf (1)
+            Draf ({counts.draf})
           </button>
         </div>
 
@@ -283,7 +275,20 @@ const DaftarTugasDosen = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50/80">
-              {filteredTugas.map((tugas) => (
+              {loading ? (
+                <tr>
+                  <td colSpan="5" className="py-10 text-center text-gray-400">
+                    Memuat daftar tugas dari database...
+                  </td>
+                </tr>
+              ) : filteredTugas.length === 0 ? (
+                <tr>
+                  <td colSpan="5" className="py-10 text-center text-gray-400">
+                    Belum ada tugas pada kategori ini. Klik &quot;Buat tugas&quot; untuk menambahkan.
+                  </td>
+                </tr>
+              ) : (
+                filteredTugas.map((tugas) => (
                 <tr key={tugas.id} className="hover:bg-gray-50/50 transition-colors">
                   {/* Judul & Mata Kuliah */}
                   <td className="py-4 pr-4">
@@ -391,15 +396,16 @@ const DaftarTugasDosen = () => {
                     </div>
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>
 
         {/* Footer Tabel */}
         <div className="flex items-center justify-between text-[11px] text-gray-400 pt-3 border-t border-gray-50">
-          <p>Menampilkan semua {filteredTugas.length} tugas</p>
-          <p>32 mahasiswa per mata kuliah</p>
+          <p>Menampilkan {filteredTugas.length} dari {tugasList.length} tugas</p>
+          <p>Data tersinkronisasi dengan MongoDB</p>
         </div>
 
       </div>

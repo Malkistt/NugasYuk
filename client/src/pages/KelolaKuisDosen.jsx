@@ -12,21 +12,34 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { getSystemDateIndonesian } from '../utils/dateHelper';
+import {
+  getQuizzes as fetchQuizzesApi,
+  createQuiz as createQuizApi,
+  updateQuiz as updateQuizApi,
+  deleteQuiz as deleteQuizApi,
+} from '../services/kuisService';
+import materiService from '../services/materiService';
 
 // ---------- Konstanta & helper ----------
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const OPSI_HURUF = ['A', 'B', 'C', 'D'];
 const TIPE_LABEL = { pg: 'Pilihan ganda', esai: 'Esai' };
 const TIPE_SHORT = { pg: 'PG', esai: 'Esai' };
-const MATA_KULIAH = [
-  'IF203 · Basis Data — TI-3A (32 mahasiswa)',
-  'IF205 · Pemrograman Web — TI-3A (32 mahasiswa)'
-];
 const STATUS_BADGE = {
   Aktif: 'bg-[#EAF8F1] text-[#10B981]',
   Terjadwal: 'bg-[#EEF2FF] text-[#4F46E5]',
   Selesai: 'bg-gray-100 text-gray-600',
   Draf: 'bg-amber-50 text-amber-600'
+};
+
+// Format ISO / Date ke string input datetime-local ("YYYY-MM-DDTHH:mm")
+const toLocalInputString = (val) => {
+  if (!val) return '';
+  if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(val)) return val;
+  const d = new Date(val);
+  if (isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
 // "2026-10-29T09:00" -> { y, m, d, h, mi }
@@ -73,57 +86,29 @@ const buatSoal = (id, tipe) => ({
 
 const sumBobot = (list) => list.reduce((acc, s) => acc + (Number(s.bobot) || 0), 0);
 
-// ---------- Data awal ----------
-const DATA_AWAL = [
-  {
-    id: 1,
-    judul: 'Kuis Normalisasi',
-    status: 'Aktif',
-    progress: '12/32 memulai',
-    durasi: 30,
-    mataKuliah: MATA_KULIAH[0],
-    waktuBuka: '2026-10-24T09:00',
-    waktuTutup: '2026-10-24T12:00',
-    autoGrading: true,
-    questions: [
-      { id: 11, tipe: 'pg', bobot: 50, tanya: 'Apa syarat utama bentuk normal pertama (1NF)?', opsi: ['Tidak ada atribut bernilai ganda', 'Tidak ada ketergantungan transitif', 'Setiap tabel memiliki foreign key', 'Semua atribut bergantung parsial'], kunci: 0, panduan: '' },
-      { id: 12, tipe: 'pg', bobot: 50, tanya: 'Tujuan utama normalisasi basis data adalah...', opsi: ['Mengurangi redundansi data', 'Menambah jumlah tabel sebanyak mungkin', 'Menghapus primary key', 'Mempercepat koneksi jaringan'], kunci: 0, panduan: '' }
-    ]
-  },
-  {
-    id: 2,
-    judul: 'Kuis Relasi & JOIN',
-    status: 'Terjadwal',
-    progress: 'Belum dibuka',
-    durasi: 30,
-    mataKuliah: MATA_KULIAH[0],
-    waktuBuka: '2026-10-29T09:00',
-    waktuTutup: '2026-10-29T12:00',
-    autoGrading: true,
-    questions: [
-      { id: 1, tipe: 'pg', bobot: 20, tanya: 'Jenis JOIN apa yang hanya menampilkan baris dengan nilai cocok pada kedua tabel?', opsi: ['INNER JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'CROSS JOIN'], kunci: 0, panduan: '' },
-      { id: 2, tipe: 'pg', bobot: 20, tanya: 'Apa fungsi foreign key dalam relasi antartabel?', opsi: ['Menjamin keunikan setiap baris', 'Menghubungkan baris ke primary key tabel lain', 'Mempercepat pencarian dengan indeks', 'Mengurutkan data secara otomatis'], kunci: 1, panduan: '' },
-      { id: 3, tipe: 'pg', bobot: 20, tanya: 'Klausa apa yang menentukan kondisi penggabungan pada JOIN?', opsi: ['WHERE', 'GROUP BY', 'ON', 'HAVING'], kunci: 2, panduan: '' },
-      { id: 4, tipe: 'pg', bobot: 20, tanya: 'Pada LEFT JOIN, apa yang terjadi jika baris tabel kiri tidak punya pasangan di tabel kanan?', opsi: ['Baris dihapus dari hasil', 'Baris tetap tampil dengan NULL di kolom tabel kanan', 'Query menghasilkan error', 'Baris tampil dengan nilai 0'], kunci: 1, panduan: '' },
-      { id: 5, tipe: 'esai', bobot: 20, tanya: 'Jelaskan perbedaan INNER JOIN dan LEFT JOIN. Berikan contoh query untuk menampilkan semua anggota perpustakaan, termasuk yang belum pernah meminjam buku.', opsi: ['', '', '', ''], kunci: 0, panduan: 'Konsep 10 poin · Ketepatan query 10 poin' }
-    ]
-  },
-  {
-    id: 3,
-    judul: 'Kuis Dasar SQL',
-    status: 'Selesai',
-    progress: '32/32 selesai',
-    durasi: 30,
-    mataKuliah: MATA_KULIAH[0],
-    waktuBuka: '2026-10-22T09:00',
-    waktuTutup: '2026-10-22T12:00',
-    autoGrading: true,
-    questions: [
-      { id: 31, tipe: 'pg', bobot: 50, tanya: 'Perintah SQL untuk mengambil data dari tabel adalah...', opsi: ['SELECT', 'INSERT', 'UPDATE', 'DROP'], kunci: 0, panduan: '' },
-      { id: 32, tipe: 'pg', bobot: 50, tanya: 'Klausa yang digunakan untuk menyaring baris hasil query adalah...', opsi: ['ORDER BY', 'WHERE', 'LIMIT', 'AS'], kunci: 1, panduan: '' }
-    ]
-  }
-];
+const normalizeQuizFromApi = (q) => ({
+  id: q.id || q._id,
+  courseId: q.courseId || (typeof q.course === 'object' ? q.course?.id || q.course?._id : q.course) || '',
+  mataKuliah: q.mataKuliah || q.course?.nama || '',
+  kelas: q.kelas || q.course?.kelas || '',
+  judul: q.judul || 'Tanpa judul',
+  status: q.status || 'Draf',
+  progress: `${q.jumlahAttempt ?? 0} peserta mengerjakan`,
+  durasi: q.durasi ?? q.durasiMenit ?? 30,
+  waktuBuka: toLocalInputString(q.waktuBuka),
+  waktuTutup: toLocalInputString(q.waktuTutup),
+  autoGrading: q.autoGrading !== undefined ? Boolean(q.autoGrading) : true,
+  questions: (q.questions || q.soal || []).map((s, idx) => ({
+    id: s.id || idx + 1,
+    tipe: s.tipe || 'pg',
+    bobot: s.bobot ?? 20,
+    tanya: s.tanya || '',
+    opsi: Array.isArray(s.opsi) && s.opsi.length === 4 ? s.opsi : [s.opsi?.[0] || '', s.opsi?.[1] || '', s.opsi?.[2] || '', s.opsi?.[3] || ''],
+    kunci: s.kunci ?? 0,
+    panduan: s.panduan || '',
+  })),
+  _isNew: false,
+});
 
 // ---------- Field tanggal & jam (kalender + jam) ----------
 const DateTimeField = ({ label, value, onChange, min, invalid }) => {
@@ -251,15 +236,44 @@ const KelolaKuisDosen = () => {
   const [systemDate] = useState(() => getSystemDateIndonesian());
 
   const nextId = useRef(100);
-  const [quizzes, setQuizzes] = useState(DATA_AWAL);
-  const [selectedQuizId, setSelectedQuizId] = useState(2);
-  const [activeQuestionId, setActiveQuestionId] = useState(1);
+  const [courses, setCourses] = useState([]);
+  const [quizzes, setQuizzes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [selectedQuizId, setSelectedQuizId] = useState(null);
+  const [activeQuestionId, setActiveQuestionId] = useState(null);
   const [scrollTarget, setScrollTarget] = useState(null);
 
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [quizToDelete, setQuizToDelete] = useState(null);
   const [saveMsg, setSaveMsg] = useState(null); // 'draf' | 'jadwal' | null
   const [formError, setFormError] = useState('');
+
+  useEffect(() => {
+    const loadInitial = async () => {
+      setLoading(true);
+      try {
+        const [courseRes, quizRes] = await Promise.all([
+          materiService.getCourses().catch(() => null),
+          fetchQuizzesApi().catch(() => null),
+        ]);
+        const loadedCourses = Array.isArray(courseRes?.data) ? courseRes.data : [];
+        setCourses(loadedCourses);
+
+        const loadedQuizzes = Array.isArray(quizRes?.data)
+          ? quizRes.data.map(normalizeQuizFromApi)
+          : [];
+        setQuizzes(loadedQuizzes);
+        if (loadedQuizzes.length > 0) {
+          setSelectedQuizId(loadedQuizzes[0].id);
+          setActiveQuestionId(loadedQuizzes[0].questions[0]?.id ?? null);
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadInitial();
+  }, []);
 
   const quiz = quizzes.find((k) => k.id === selectedQuizId) || null;
 
@@ -286,37 +300,49 @@ const KelolaKuisDosen = () => {
   };
 
   const createQuiz = () => {
-    const id = nextId.current++;
+    const tempId = `new_${nextId.current++}`;
     const soalId = nextId.current++;
+    const defaultCourse = courses[0] || null;
     const baru = {
-      id,
+      id: tempId,
+      courseId: defaultCourse?.id || '',
+      mataKuliah: defaultCourse?.nama || '',
+      kelas: defaultCourse?.kelas || '',
       judul: 'Kuis Baru',
       status: 'Draf',
-      progress: 'Belum dibuka',
+      progress: 'Belum disimpan',
       durasi: 30,
-      mataKuliah: MATA_KULIAH[0],
       waktuBuka: '',
       waktuTutup: '',
       autoGrading: true,
-      questions: [buatSoal(soalId, 'pg')]
+      questions: [buatSoal(soalId, 'pg')],
+      _isNew: true,
     };
     setQuizzes((prev) => [baru, ...prev]);
-    setSelectedQuizId(id);
+    setSelectedQuizId(tempId);
     setActiveQuestionId(soalId);
     setFormError('');
     setSaveMsg(null);
   };
 
-  const confirmDeleteQuiz = () => {
+  const confirmDeleteQuiz = async () => {
     if (!quizToDelete) return;
-    const sisa = quizzes.filter((k) => k.id !== quizToDelete.id);
-    setQuizzes(sisa);
-    if (selectedQuizId === quizToDelete.id) {
-      const berikut = sisa[0];
-      setSelectedQuizId(berikut ? berikut.id : null);
-      setActiveQuestionId(berikut?.questions[0]?.id ?? null);
+    try {
+      if (!quizToDelete._isNew) {
+        await deleteQuizApi(quizToDelete.id);
+      }
+      const sisa = quizzes.filter((k) => k.id !== quizToDelete.id);
+      setQuizzes(sisa);
+      if (selectedQuizId === quizToDelete.id) {
+        const berikut = sisa[0];
+        setSelectedQuizId(berikut ? berikut.id : null);
+        setActiveQuestionId(berikut?.questions[0]?.id ?? null);
+      }
+      setQuizToDelete(null);
+    } catch (err) {
+      setFormError(err?.message || 'Gagal menghapus kuis.');
+      setQuizToDelete(null);
     }
-    setQuizToDelete(null);
   };
 
   // ---------- Soal ----------
@@ -370,15 +396,61 @@ const KelolaKuisDosen = () => {
     setTimeout(() => setSaveMsg(null), 2000);
   };
 
-  const handleSaveDraft = () => {
+  const persistQuizToDb = async (targetStatus) => {
+    if (!quiz) return;
+    const targetCourseId = quiz.courseId || courses[0]?.id;
+    if (!targetCourseId) {
+      setFormError('Buat kelas terlebih dahulu di Dashboard sebelum menyimpan kuis.');
+      return;
+    }
+
+    const payload = {
+      courseId: targetCourseId,
+      judul: (quiz.judul || 'Kuis Baru').trim(),
+      durasiMenit: Number(quiz.durasi) || 30,
+      waktuBuka: quiz.waktuBuka ? new Date(quiz.waktuBuka).toISOString() : undefined,
+      waktuTutup: quiz.waktuTutup ? new Date(quiz.waktuTutup).toISOString() : undefined,
+      autoGrading: Boolean(quiz.autoGrading),
+      status: targetStatus,
+      soal: quiz.questions.map((s) => ({
+        tipe: s.tipe,
+        bobot: Number(s.bobot) || 20,
+        tanya: s.tanya.trim() || 'Pertanyaan',
+        opsi: s.tipe === 'pg' ? s.opsi : [],
+        kunci: s.kunci ?? 0,
+        panduan: s.panduan || '',
+      })),
+    };
+
+    setIsSaving(true);
+    try {
+      const res = quiz._isNew
+        ? await createQuizApi(payload)
+        : await updateQuizApi(quiz.id, payload);
+      const saved = res?.data ? normalizeQuizFromApi(res.data) : null;
+      if (saved) {
+        const oldId = quiz.id;
+        setQuizzes((prev) => prev.map((k) => (k.id === oldId ? saved : k)));
+        setSelectedQuizId(saved.id);
+        setActiveQuestionId(saved.questions[0]?.id ?? null);
+      }
+      flashSaved(targetStatus === 'Draf' ? 'draf' : 'jadwal');
+    } catch (err) {
+      setFormError(err?.message || 'Gagal menyimpan kuis ke database.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSaveDraft = async () => {
     setFormError('');
-    flashSaved('draf');
+    await persistQuizToDb('Draf');
   };
 
   const urutWaktuSalah =
     quiz && quiz.waktuBuka && quiz.waktuTutup && quiz.waktuTutup <= quiz.waktuBuka;
 
-  const handleSchedule = () => {
+  const handleSchedule = async () => {
     if (!quiz.waktuBuka || !quiz.waktuTutup) {
       setFormError('Lengkapi waktu buka dan waktu tutup terlebih dahulu.');
       return;
@@ -392,8 +464,8 @@ const KelolaKuisDosen = () => {
       return;
     }
     setFormError('');
-    if (quiz.status === 'Draf') updateQuiz({ status: 'Terjadwal' });
-    flashSaved('jadwal');
+    const nextStatus = quiz.status === 'Draf' ? 'Terjadwal' : quiz.status;
+    await persistQuizToDb(nextStatus);
   };
 
   // ---------- Ringkasan penilaian ----------
@@ -437,10 +509,16 @@ const KelolaKuisDosen = () => {
           <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
             <div>
               <h2 className="text-sm font-bold text-gray-900">Daftar kuis</h2>
-              <p className="text-xs text-gray-400 mt-0.5">Basis Data · TI-3A</p>
+              <p className="text-xs text-gray-400 mt-0.5">
+                {courses.length} kelas diampu
+              </p>
             </div>
 
-            {quizzes.length === 0 ? (
+            {loading ? (
+              <p className="text-xs text-gray-400 text-center py-6">
+                Memuat daftar kuis dari database...
+              </p>
+            ) : quizzes.length === 0 ? (
               <p className="text-xs text-gray-400 text-center py-6">
                 Belum ada kuis. Klik &quot;Buat kuis&quot; untuk memulai.
               </p>
@@ -477,7 +555,14 @@ const KelolaKuisDosen = () => {
                         <span className="text-gray-300">·</span>
                         <button 
                           type="button" 
-                          onClick={(e) => { e.stopPropagation(); navigate('/kuis/hasil'); }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (kuis._isNew) {
+                              setFormError('Simpan kuis terlebih dahulu sebelum melihat hasil.');
+                              return;
+                            }
+                            navigate(`/kuis/hasil/${kuis.id}`);
+                          }}
                           className="hover:underline cursor-pointer"
                         >
                           Hasil
@@ -577,13 +662,26 @@ const KelolaKuisDosen = () => {
                   <label className="block text-xs font-semibold text-gray-700">Mata kuliah / kelas</label>
                   <div className="relative">
                     <select
-                      value={quiz.mataKuliah}
-                      onChange={(e) => updateQuiz({ mataKuliah: e.target.value })}
+                      value={quiz.courseId}
+                      onChange={(e) => {
+                        const c = courses.find((item) => item.id === e.target.value);
+                        updateQuiz({
+                          courseId: e.target.value,
+                          mataKuliah: c?.nama || '',
+                          kelas: c?.kelas || '',
+                        });
+                      }}
                       className="w-full appearance-none bg-white border border-gray-200/90 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#4F46E5] cursor-pointer"
                     >
-                      {MATA_KULIAH.map((mk) => (
-                        <option key={mk} value={mk}>{mk}</option>
-                      ))}
+                      {courses.length === 0 ? (
+                        <option value="">Belum ada kelas</option>
+                      ) : (
+                        courses.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.kodeMk} · {c.nama} — {c.kelas} ({c.enrolledStudents?.length ?? 0} mahasiswa)
+                          </option>
+                        ))
+                      )}
                     </select>
                     <ChevronDown className="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
@@ -851,17 +949,19 @@ const KelolaKuisDosen = () => {
                   <div className="flex items-center gap-3 w-full sm:w-auto">
                     <button 
                       type="button"
+                      disabled={isSaving}
                       onClick={handleSaveDraft}
-                      className="w-full sm:w-auto bg-white hover:bg-gray-50 border border-gray-200 text-gray-700 text-xs font-semibold py-2.5 px-4 rounded-xl shadow-xs transition-colors cursor-pointer"
+                      className="w-full sm:w-auto bg-white hover:bg-gray-50 border border-gray-200 text-gray-700 text-xs font-semibold py-2.5 px-4 rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                     >
-                      {saveMsg === 'draf' ? 'Draf tersimpan!' : 'Simpan draf'}
+                      {saveMsg === 'draf' ? 'Draf tersimpan!' : isSaving ? 'Menyimpan...' : 'Simpan draf'}
                     </button>
                     <button 
                       type="button"
+                      disabled={isSaving}
                       onClick={handleSchedule}
-                      className="w-full sm:w-auto bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold py-2.5 px-4 rounded-xl shadow-xs transition-colors cursor-pointer"
+                      className="w-full sm:w-auto bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold py-2.5 px-4 rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                     >
-                      {saveMsg === 'jadwal' ? 'Tersimpan & Terjadwal!' : 'Simpan & jadwalkan'}
+                      {saveMsg === 'jadwal' ? 'Tersimpan & Terjadwal!' : isSaving ? 'Menyimpan...' : 'Simpan & jadwalkan'}
                     </button>
                   </div>
                 </div>

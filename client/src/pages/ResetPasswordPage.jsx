@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import campusImage from "../assets/hero.png";
+import authService from "../services/authService";
 
 export default function ResetPasswordPage() {
   const [password, setPassword] = useState("");
@@ -22,15 +23,18 @@ export default function ResetPasswordPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const searchParams = new URLSearchParams(location.search);
+  const resetToken = location.state?.token || searchParams.get("token") || "";
+
   // Membaca email dari state router, jika tidak ada gunakan default fallback
   const verifiedEmail =
-    location.state?.email || "nadia.rahma@student.kampus.ac.id";
+    location.state?.email || "Akun Terdaftar";
 
   const isMinLength = password.length >= 8;
   const isMatch = password.length > 0 && password === confirmPassword;
   const isValid = isMinLength && isMatch;
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
     if (!isMinLength) {
@@ -43,12 +47,22 @@ export default function ResetPasswordPage() {
       return;
     }
 
-    setIsSuccess(true);
-    setMessage("Password berhasil diperbarui! Mengarahkan ke halaman masuk...");
+    if (!resetToken) {
+      setMessage("Token reset password tidak ditemukan.");
+      return;
+    }
 
-    setTimeout(() => {
-      navigate("/login");
-    }, 2000);
+    try {
+      await authService.resetPassword(resetToken, password);
+      setIsSuccess(true);
+      setMessage("Password berhasil diperbarui! Mengarahkan ke halaman masuk...");
+
+      setTimeout(() => {
+        navigate("/login");
+      }, 2000);
+    } catch (err) {
+      setMessage(err?.message || "Gagal memperbarui kata sandi.");
+    }
   };
 
   return (
