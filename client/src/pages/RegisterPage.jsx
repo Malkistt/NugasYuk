@@ -10,6 +10,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import campusImage from "../assets/hero.png";
+import { useAuth } from "../context/AuthContext";
 
 export default function RegisterPage() {
   const [role, setRole] = useState("mahasiswa"); // 'mahasiswa' atau 'dosen'
@@ -22,10 +23,12 @@ export default function RegisterPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
 
   const navigate = useNavigate();
+  const { register } = useAuth();
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
     if (password !== confirmPassword) {
@@ -38,13 +41,31 @@ export default function RegisterPage() {
       return;
     }
 
-    // Dummy register / integrasi backend kelak
-    setMessage(
-      "Pendaftaran berhasil! Mengarahkan ke halaman login..."
-    );
-    setTimeout(() => {
-      navigate("/login");
-    }, 1500);
+    setLoading(true);
+    setMessage("");
+
+    try {
+      const res = await register({
+        namaLengkap: fullName,
+        email,
+        password,
+        role,
+        nimOrNip: identifier,
+      });
+
+      setMessage("Pendaftaran berhasil! Mengarahkan ke dashboard...");
+      setTimeout(() => {
+        if (res.data?.user?.role === "dosen") {
+          navigate("/dashboarddosen");
+        } else {
+          navigate("/mahasiswa/dashboard");
+        }
+      }, 1000);
+    } catch (err) {
+      setMessage(err?.message || "Registrasi gagal, periksa data Anda.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

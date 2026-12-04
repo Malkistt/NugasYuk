@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { useLocation, Link, useNavigate } from "react-router-dom";
+import { useLocation, Link } from "react-router-dom";
 import {
   Bell,
   ChevronDown,
@@ -8,13 +8,39 @@ import {
   LogOut,
   HelpCircle,
 } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
+import { useNotification } from "../context/NotificationContext";
+import { getSystemDateIndonesian } from "../utils/dateHelper";
 
 export default function NavbarMahasiswa({ onOpenMobileMenu }) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [systemDate, setSystemDate] = useState(() => getSystemDateIndonesian());
   const dropdownRef = useRef(null);
 
   const location = useLocation();
-  const navigate = useNavigate();
+  const { user, logout } = useAuth();
+  const { unreadCount } = useNotification();
+
+  const studentName = user?.namaLengkap || user?.name || "Mahasiswa";
+  const studentInitials =
+    studentName
+      .split(" ")
+      .filter(Boolean)
+      .map((n) => n[0])
+      .slice(0, 2)
+      .join("")
+      .toUpperCase() || "MH";
+  const studentInfoText =
+    user?.nimOrNip || user?.nim
+      ? `${user.nimOrNip || user.nim} · ${user.kelas || "-"}`
+      : user?.email || "";
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setSystemDate(getSystemDateIndonesian());
+    }, 30000);
+    return () => clearInterval(interval);
+  }, []);
 
   // Menutup dropdown otomatis saat klik di luar area menu
   useEffect(() => {
@@ -53,7 +79,6 @@ export default function NavbarMahasiswa({ onOpenMobileMenu }) {
       return [{ label: "Materi" }];
     }
     if (path.startsWith("/mahasiswa/absensi")) {
-      // Cek apakah sedang membuka detail mata kuliah (/mahasiswa/absensi/:kodeMk)
       const segments = path.split("/").filter(Boolean);
       if (segments.length > 2) {
         return [
@@ -80,8 +105,7 @@ export default function NavbarMahasiswa({ onOpenMobileMenu }) {
 
   const handleLogout = () => {
     setDropdownOpen(false);
-    // Nanti tambahkan pembersihan token/localStorage di sini
-    navigate("/login");
+    logout();
   };
 
   return (
@@ -130,7 +154,7 @@ export default function NavbarMahasiswa({ onOpenMobileMenu }) {
       {/* Kanan: Tanggal, Notifikasi, Profil User + Dropdown */}
       <div className="flex items-center gap-4 sm:gap-5">
         <span className="hidden text-[11px] text-slate-400 md:inline">
-          Sabtu, 24 Oktober 2026
+          {systemDate}
         </span>
 
         <Link
@@ -139,7 +163,9 @@ export default function NavbarMahasiswa({ onOpenMobileMenu }) {
           className="relative rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
         >
           <Bell size={18} />
-          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-indigo-600 ring-2 ring-white" />
+          {unreadCount > 0 && (
+            <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-indigo-600 ring-2 ring-white" />
+          )}
         </Link>
 
         <div className="h-5 w-px bg-slate-200" />
@@ -151,12 +177,20 @@ export default function NavbarMahasiswa({ onOpenMobileMenu }) {
             onClick={() => setDropdownOpen((prev) => !prev)}
             className="flex items-center gap-2.5 rounded-xl p-1 transition hover:bg-slate-50 focus:outline-none"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-50 text-[11px] font-bold text-indigo-600">
-              NR
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-indigo-50 text-[11px] font-bold text-indigo-600">
+              {user?.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt={studentName}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                studentInitials
+              )}
             </div>
             <div className="hidden text-left sm:block">
               <p className="text-[12px] font-semibold leading-tight text-slate-700">
-                Nadia Rahma
+                {studentName}
               </p>
               <p className="text-[10px] text-slate-400">Mahasiswa</p>
             </div>
@@ -171,17 +205,15 @@ export default function NavbarMahasiswa({ onOpenMobileMenu }) {
           {/* Menu Dropdown */}
           {dropdownOpen && (
             <div className="absolute right-0 mt-2.5 w-60 origin-top-right rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-lg shadow-slate-200/50">
-              {/* Info Akun Singkat */}
               <div className="border-b border-slate-100 px-3 py-2.5">
                 <p className="text-[12px] font-bold text-slate-800">
-                  Nadia Rahma
+                  {studentName}
                 </p>
                 <p className="mt-0.5 truncate text-[10px] text-slate-400">
-                  231011024 · TI-3A
+                  {studentInfoText}
                 </p>
               </div>
 
-              {/* Menu Navigasi */}
               <div className="py-1">
                 <Link
                   to="/mahasiswa/profil"
@@ -201,9 +233,11 @@ export default function NavbarMahasiswa({ onOpenMobileMenu }) {
                     <Bell size={15} />
                     <span>Notifikasi</span>
                   </div>
-                  <span className="rounded-md bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
-                    4
-                  </span>
+                  {unreadCount > 0 && (
+                    <span className="rounded-md bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
+                      {unreadCount}
+                    </span>
+                  )}
                 </Link>
 
                 <Link
@@ -216,7 +250,6 @@ export default function NavbarMahasiswa({ onOpenMobileMenu }) {
                 </Link>
               </div>
 
-              {/* Tombol Keluar */}
               <div className="border-t border-slate-100 pt-1">
                 <button
                   type="button"

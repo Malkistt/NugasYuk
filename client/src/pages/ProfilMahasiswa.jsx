@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Camera,
@@ -11,40 +11,37 @@ import {
   AlertCircle,
   ShieldCheck,
 } from "lucide-react";
+import authService from "../services/authService";
+import { useAuth } from "../context/AuthContext";
 
-const INITIAL_PROFILE = {
-  namaLengkap: "Nadia Rahma",
-  nim: "231011024",
-  kelas: "TI-3A",
-  statusAkademik: "Mahasiswa aktif",
-  programStudi: "S1 Teknik Informatika",
-  semester: "Semester 3",
-  angkatan: "Angkatan 2025",
-  emailKampus: "nadia.rahma@student.cakrawala.ac.id",
-  nomorTelepon: "0812 3456 7024",
-  emailPemulihan: "nadia.rahma@gmail.com",
-  avatarUrl: null,
-  lastPasswordUpdate: "12 September 2026",
-};
+const buildProfileFromUser = (u) => ({
+  namaLengkap: u?.namaLengkap || u?.name || "Mahasiswa",
+  nim: u?.nimOrNip || u?.nim || "-",
+  kelas: u?.kelas || "-",
+  statusAkademik: u?.statusAkademik || "Aktif",
+  programStudi: u?.programStudi || "-",
+  semester: u?.semester || "-",
+  angkatan: u?.angkatan ? `Angkatan ${u.angkatan}` : "-",
+  emailKampus: u?.email || u?.emailKampus || "-",
+  nomorTelepon: u?.nomorTelepon || "",
+  emailPemulihan: u?.emailPemulihan || "",
+  avatarUrl: u?.avatarUrl || null,
+  lastPasswordUpdateText: u?.lastPasswordUpdateText || "Belum pernah diubah",
+});
 
 export default function ProfilMahasiswa() {
   const navigate = useNavigate();
+  const { user, logout, updateUser } = useAuth();
 
-  // Tab navigasi atas ("semua" / "pribadi" / "keamanan")
-  // Default "pribadi" menampilkan seluruh tata letak sesuai desain, klik "keamanan" menggulir fokus ke bagian Keamanan akun
   const [activeTab, setActiveTab] = useState("pribadi");
   const securitySectionRef = useRef(null);
   const fileInputRef = useRef(null);
 
-  // State data profil tersimpan & form edit kontak
-  const [savedProfile, setSavedProfile] = useState(INITIAL_PROFILE);
-  const [nomorTelepon, setNomorTelepon] = useState(
-    INITIAL_PROFILE.nomorTelepon
-  );
-  const [emailPemulihan, setEmailPemulihan] = useState(
-    INITIAL_PROFILE.emailPemulihan
-  );
-  const [avatarPreview, setAvatarPreview] = useState(INITIAL_PROFILE.avatarUrl);
+  const initialProfile = buildProfileFromUser(user);
+  const [savedProfile, setSavedProfile] = useState(initialProfile);
+  const [nomorTelepon, setNomorTelepon] = useState(initialProfile.nomorTelepon);
+  const [emailPemulihan, setEmailPemulihan] = useState(initialProfile.emailPemulihan);
+  const [avatarPreview, setAvatarPreview] = useState(initialProfile.avatarUrl);
   const [profileError, setProfileError] = useState("");
 
   // State form Keamanan Akun (Ubah Password)
@@ -60,15 +57,33 @@ export default function ProfilMahasiswa() {
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
 
+  useEffect(() => {
+    const fetchProfile = async () => {
+      try {
+        const res = await authService.getProfile();
+        if (res?.data) {
+          const mapped = buildProfileFromUser(res.data);
+          setSavedProfile(mapped);
+          setNomorTelepon(mapped.nomorTelepon);
+          setEmailPemulihan(mapped.emailPemulihan);
+          setAvatarPreview(mapped.avatarUrl);
+        }
+      } catch (err) {
+        console.error("Gagal memuat profil mahasiswa:", err);
+      }
+    };
+    fetchProfile();
+  }, []);
+
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
   };
 
   const hasProfileChanges =
-    nomorTelepon.trim() !== savedProfile.nomorTelepon ||
-    emailPemulihan.trim() !== savedProfile.emailPemulihan ||
-    avatarPreview !== savedProfile.avatarUrl;
+    nomorTelepon.trim() !== (savedProfile.nomorTelepon || "") ||
+    emailPemulihan.trim() !== (savedProfile.emailPemulihan || "") ||
+    avatarPreview !== (savedProfile.avatarUrl || null);
 
   // Handler klik tab
   const handleSelectTab = (tab) => {
@@ -107,14 +122,14 @@ export default function ProfilMahasiswa() {
 
   // Batalkan perubahan kontak & foto
   const handleCancelProfile = () => {
-    setNomorTelepon(savedProfile.nomorTelepon);
-    setEmailPemulihan(savedProfile.emailPemulihan);
-    setAvatarPreview(savedProfile.avatarUrl);
+    setNomorTelepon(savedProfile.nomorTelepon || "");
+    setEmailPemulihan(savedProfile.emailPemulihan || "");
+    setAvatarPreview(savedProfile.avatarUrl || null);
     setProfileError("");
   };
 
   // Simpan perubahan kontak & foto
-  const handleSaveProfile = (e) => {
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
     setProfileError("");
 
@@ -132,18 +147,25 @@ export default function ProfilMahasiswa() {
       return;
     }
 
-    setSavedProfile((prev) => ({
-      ...prev,
-      nomorTelepon: cleanPhone,
-      emailPemulihan: cleanRecoveryEmail,
-      avatarUrl: avatarPreview,
-    }));
-
-    showToast("Perubahan informasi kontak dan profil berhasil disimpan.");
+    try {
+      const res = await authService.updateProfile({
+        nomorTelepon: cleanPhone,
+        emailPemulihan: cleanRecoveryEmail,
+        avatarUrl: avatarPreview || "",
+      });
+      if (res?.data) {
+        const mapped = buildProfileFromUser(res.data);
+        setSavedProfile(mapped);
+        updateUser(res.data);
+      }
+      showToast("Perubahan informasi kontak dan profil berhasil disimpan.");
+    } catch (err) {
+      setProfileError(err?.message || "Gagal menyimpan perubahan profil.");
+    }
   };
 
   // Ubah Password
-  const handleChangePassword = (e) => {
+  const handleChangePassword = async (e) => {
     e.preventDefault();
     setPasswordError("");
 
@@ -169,19 +191,20 @@ export default function ProfilMahasiswa() {
       return;
     }
 
-    setSavedProfile((prev) => ({
-      ...prev,
-      lastPasswordUpdate: "24 Oktober 2026",
-    }));
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-    showToast("Password akun berhasil diperbarui.");
+    try {
+      await authService.changePassword({ currentPassword, newPassword });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      showToast("Password akun berhasil diperbarui.");
+    } catch (err) {
+      setPasswordError(err?.message || "Gagal memperbarui password.");
+    }
   };
 
   const handleConfirmLogout = () => {
     setShowLogoutModal(false);
-    navigate("/login");
+    logout();
   };
 
   // Inisial nama untuk avatar default jika belum ada foto
@@ -495,7 +518,7 @@ export default function ProfilMahasiswa() {
                 Keamanan akun
               </h2>
               <p className="mt-0.5 text-[11px] text-slate-400">
-                Password terakhir diperbarui {savedProfile.lastPasswordUpdate}.
+                Password terakhir diperbarui: {savedProfile.lastPasswordUpdateText}.
               </p>
             </div>
 

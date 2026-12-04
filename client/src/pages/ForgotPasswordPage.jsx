@@ -9,6 +9,7 @@ import {
   Send,
 } from "lucide-react";
 import campusImage from "../assets/hero.png";
+import authService from "../services/authService";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -17,23 +18,26 @@ export default function ForgotPasswordPage() {
 
   const navigate = useNavigate();
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setLoading(true);
     setMessage("");
 
-    // Simulasi pengiriman tautan reset password
-    setTimeout(() => {
-      setLoading(false);
+    try {
+      const res = await authService.forgotPassword(email);
+      const token = res.data?.resetToken;
       setMessage(
         "Tautan reset password telah dikirim! Mengarahkan ke halaman buat password baru..."
       );
 
-      // Mengarahkan ke ResetPasswordPage dengan membawa data email via state
       setTimeout(() => {
-        navigate("/reset-password", { state: { email } });
+        navigate(`/reset-password?token=${token || ""}`, { state: { email, token } });
       }, 1500);
-    }, 800);
+    } catch (err) {
+      setMessage(err?.message || "Gagal memproses permintaan reset password.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

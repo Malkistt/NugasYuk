@@ -15,6 +15,8 @@ import {
   List
 } from 'lucide-react';
 import { getSystemDateIndonesian } from '../utils/dateHelper';
+import materiService from '../services/materiService';
+import { resolveFileUrl } from '../services/api';
 
 // ---------- Editor Teks Sederhana (Bold, Italic, List, Link) ----------
 const escapeHtml = (t) =>
@@ -399,13 +401,14 @@ const MateriDosen = () => {
   // Filter & Sorting State
   const [activeTab, setActiveTab] = useState('semua');
   const [searchQuery, setSearchQuery] = useState('');
-  const [courseFilterOption, setCourseFilterOption] = useState('semua'); // 'semua', 'Basis Data', 'Pemrograman Web'
-  const [sortOption, setSortOption] = useState('terbaru'); // 'terbaru', 'terlama'
+  const [courseFilterOption, setCourseFilterOption] = useState('semua');
+  const [sortOption, setSortOption] = useState('terbaru');
 
   // Edit / Form State
-  const [editingId, setEditingId] = useState(null); // null = mode tambah, id = mode edit
-  const [mataKuliahForm, setMataKuliahForm] = useState('Basis Data — TI-3A');
-  const [pertemuanForm, setPertemuanForm] = useState('7 - Normalisasi');
+  const [editingId, setEditingId] = useState(null);
+  const [selectedCourseId, setSelectedCourseId] = useState('');
+  const [pertemuanNumForm, setPertemuanNumForm] = useState('1');
+  const [topikForm, setTopikForm] = useState('');
   const [judulMateri, setJudulMateri] = useState('');
   const [deskripsiMateri, setDeskripsiMateri] = useState('');
   
@@ -414,76 +417,53 @@ const MateriDosen = () => {
   const [linkInput, setLinkInput] = useState('');
   const [linkError, setLinkError] = useState('');
   const [files, setFiles] = useState([]);
+  const [rawFile, setRawFile] = useState(null);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const fileInputRef = useRef(null);
 
-  // Data Pustaka Materi
-  const [materiList, setMateriList] = useState([
-    {
-      id: 1,
-      mkCode: 'IF203',
-      mkName: 'IF203 · Basis Data — TI-3A',
-      pertemuan: 'Pertemuan 7 · Normalisasi',
-      judul: 'Normalisasi 1NF–3NF',
-      deskripsi: textToHtml('Latihan tambahan normalisasi dari bentuk 1NF hingga 3NF.'),
-      tipe: 'drive',
-      url: 'https://drive.google.com/drive/folders/contoh1',
-      meta: 'Google Drive • Tautan folder',
-      subtext: '23 Okt 2026 • Ditambahkan Dr. Maya Putri',
-      timestamp: new Date('2026-10-23').getTime()
-    },
-    {
-      id: 2,
-      mkCode: 'IF203',
-      mkName: 'IF203 · Basis Data — TI-3A',
-      pertemuan: 'Pertemuan 6 · Query SQL',
-      judul: 'Modul Latihan Query SQL.pdf',
-      deskripsi: textToHtml('Modul lengkap latihan dasar query SQL.'),
-      tipe: 'pdf',
-      url: '',
-      meta: 'PDF • 1,8 MB',
-      subtext: '19 Okt 2026 • PDF • 1,8 MB',
-      timestamp: new Date('2026-10-19').getTime()
-    },
-    {
-      id: 3,
-      mkCode: 'IF203',
-      mkName: 'IF203 · Basis Data — TI-3A',
-      pertemuan: 'Pertemuan 5 · Perancangan basis data',
-      judul: 'Panduan Perancangan ERD.pdf',
-      deskripsi: textToHtml('Panduan membuat Entity Relationship Diagram.'),
-      tipe: 'pdf',
-      url: '',
-      meta: 'PDF • 2,4 MB',
-      subtext: '12 Okt 2026 • PDF • 2,4 MB',
-      timestamp: new Date('2026-10-12').getTime()
-    },
-    {
-      id: 4,
-      mkCode: 'IF205',
-      mkName: 'IF205 · Pemrograman Web — TI-3A',
-      pertemuan: 'Pertemuan 6 · Desain responsif',
-      judul: 'CSS Flexbox & Grid',
-      deskripsi: textToHtml('Materi presentasi tata letak web modern.'),
-      tipe: 'drive',
-      url: 'https://drive.google.com/drive/folders/contoh2',
-      meta: 'Google Drive • Tautan presentasi',
-      subtext: '22 Okt 2026 • Ditambahkan Dr. Maya Putri',
-      timestamp: new Date('2026-10-22').getTime()
+  // Data Pustaka Materi & Kursus
+  const [courses, setCourses] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [materiList, setMateriList] = useState([]);
+
+  const fetchCoursesAndMaterials = async () => {
+    try {
+      setLoading(true);
+      const [coursesRes, materiRes] = await Promise.all([
+        materiService.getCourses(),
+        materiService.getMaterials(),
+      ]);
+      const loadedCourses = Array.isArray(coursesRes?.data) ? coursesRes.data : [];
+      setCourses(loadedCourses);
+      if (loadedCourses.length > 0) {
+        const preferred = localStorage.getItem('selectedCourseId');
+        const matched = loadedCourses.find((c) => c.id === preferred) || loadedCourses[0];
+        setSelectedCourseId((prev) => (prev && loadedCourses.some((c) => c.id === prev) ? prev : matched.id));
+      }
+      if (materiRes?.data) setMateriList(Array.isArray(materiRes.data) ? materiRes.data : []);
+    } catch (err) {
+      console.error('Gagal memuat materi:', err);
+    } finally {
+      setLoading(false);
     }
-  ]);
+  };
+
+  useEffect(() => {
+    fetchCoursesAndMaterials();
+  }, []);
 
   // Handle File Upload
   const handleFileChange = (e) => {
     const uploadedFiles = Array.from(e.target.files || []);
     if (uploadedFiles.length > 0) {
-      const newFiles = uploadedFiles.map(file => ({
+      setRawFile(uploadedFiles[0]);
+      const newFiles = uploadedFiles.map((file) => ({
         name: file.name,
         size: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
         type: file.name.split('.').pop()?.toUpperCase() || 'FILE',
-        url: ''
+        url: '',
       }));
-      setFiles(prev => [...prev, ...newFiles]);
+      setFiles(newFiles);
     }
   };
 
@@ -517,132 +497,157 @@ const MateriDosen = () => {
 
   // Buka Materi
   const handleOpenMateri = (item) => {
-    if (item.url) {
-      window.open(item.url, '_blank', 'noopener,noreferrer');
+    const resolved = resolveFileUrl(item.url || item.previewUrl || item.downloadUrl);
+    if (resolved) {
+      window.open(resolved, '_blank', 'noopener,noreferrer');
     } else {
-      alert(`Membuka berkas: ${item.judul}`);
+      alert(`Tautan atau berkas materi "${item.judul}" tidak tersedia.`);
     }
   };
 
   // Edit Materi (Load ke Form Kanan)
   const handleEditMateri = (item) => {
     setEditingId(item.id);
-    setMataKuliahForm(item.mkName.includes('Basis Data') ? 'Basis Data — TI-3A' : 'Pemrograman Web — TI-3A');
-    setPertemuanForm(item.pertemuan.replace('Pertemuan ', ''));
-    setJudulMateri(item.judul);
+    if (item.courseId) setSelectedCourseId(item.courseId);
+    setPertemuanNumForm(String(item.pertemuan || 1));
+    setTopikForm(item.topik || '');
+    setJudulMateri(item.judul || '');
     setDeskripsiMateri(item.deskripsi || '');
-    setFiles(item.url ? [{ name: item.url, url: item.url, size: '', type: 'GDRIVE' }] : [{ name: item.judul, size: item.meta, type: item.tipe.toUpperCase(), url: '' }]);
+    setRawFile(null);
+    setFiles(
+      item.url
+        ? [{ name: item.driveUrl || item.url, url: item.driveUrl || item.url, size: item.meta || '', type: item.tipe === 'drive' ? 'GDRIVE' : (item.tipe || 'FILE').toUpperCase() }]
+        : []
+    );
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Reset Form
   const handleResetForm = () => {
     setEditingId(null);
+    setPertemuanNumForm('1');
+    setTopikForm('');
     setJudulMateri('');
     setDeskripsiMateri('');
     setFiles([]);
+    setRawFile(null);
     setLinkInput('');
     setLinkError('');
   };
 
   // Submit Form (Tambah atau Update)
-  const handlePublish = (e) => {
+  const handlePublish = async (e) => {
     e.preventDefault();
-    if (!judulMateri) return;
+    if (!judulMateri.trim()) return;
 
-    const isBasisData = mataKuliahForm.includes('Basis Data');
-    const primaryUrl = files.find(f => f.url)?.url || '';
-
-    if (editingId !== null) {
-      // Update
-      setMateriList(prev => prev.map(m => {
-        if (m.id === editingId) {
-          return {
-            ...m,
-            mkCode: isBasisData ? 'IF203' : 'IF205',
-            mkName: isBasisData ? 'IF203 · Basis Data — TI-3A' : 'IF205 · Pemrograman Web — TI-3A',
-            pertemuan: `Pertemuan ${pertemuanForm}`,
-            judul: judulMateri,
-            deskripsi: deskripsiMateri,
-            tipe: primaryUrl ? 'drive' : 'pdf',
-            url: primaryUrl,
-            meta: primaryUrl ? 'Google Drive • Tautan materi' : 'PDF • Dokumen diperbarui'
-          };
-        }
-        return m;
-      }));
-    } else {
-      // Tambah Baru
-      const newMateri = {
-        id: Date.now(),
-        mkCode: isBasisData ? 'IF203' : 'IF205',
-        mkName: isBasisData ? 'IF203 · Basis Data — TI-3A' : 'IF205 · Pemrograman Web — TI-3A',
-        pertemuan: `Pertemuan ${pertemuanForm}`,
-        judul: judulMateri,
-        deskripsi: deskripsiMateri,
-        tipe: primaryUrl ? 'drive' : 'pdf',
-        url: primaryUrl,
-        meta: primaryUrl ? 'Google Drive • Tautan materi' : 'PDF • Dokumen baru',
-        subtext: `Hari ini • Ditambahkan Dr. Maya Putri`,
-        timestamp: Date.now()
-      };
-      setMateriList(prev => [newMateri, ...prev]);
+    const courseId = selectedCourseId || courses[0]?.id;
+    if (!courseId) {
+      alert('Buat kelas terlebih dahulu di Dashboard sebelum menambahkan materi.');
+      return;
     }
 
-    setIsSubmitted(true);
-    setTimeout(() => {
-      setIsSubmitted(false);
-      handleResetForm();
-    }, 1500);
+    const pertemuanNum = parseInt(pertemuanNumForm, 10) || 1;
+    const topikText = topikForm.trim() || judulMateri.trim() || 'Topik Perkuliahan';
+    const primaryUrl = files.find((f) => f.url)?.url || '';
+
+    if (!editingId && !rawFile && !primaryUrl) {
+      alert('Sertakan file dokumen atau tautan Google Drive.');
+      return;
+    }
+
+    try {
+      let payload;
+      if (rawFile) {
+        payload = new FormData();
+        payload.append('file', rawFile);
+        payload.append('courseId', courseId);
+        payload.append('pertemuan', pertemuanNum);
+        payload.append('topik', topikText);
+        payload.append('judul', judulMateri.trim());
+        payload.append('deskripsi', deskripsiMateri);
+        payload.append('sumber', 'pdf');
+      } else {
+        payload = {
+          courseId,
+          pertemuan: pertemuanNum,
+          topik: topikText,
+          judul: judulMateri.trim(),
+          deskripsi: deskripsiMateri,
+          sumber: 'drive',
+          ...(primaryUrl ? { url: primaryUrl } : {}),
+        };
+      }
+
+      if (editingId !== null) {
+        await materiService.updateMaterial(editingId, payload);
+      } else {
+        await materiService.createMaterial(payload);
+      }
+
+      await fetchCoursesAndMaterials();
+      setIsSubmitted(true);
+      setTimeout(() => {
+        setIsSubmitted(false);
+        handleResetForm();
+      }, 1500);
+    } catch (err) {
+      alert(err?.message || 'Gagal menyimpan materi');
+    }
   };
 
-  const handleDeleteMateri = (id, judul) => {
+  const handleDeleteMateri = async (id, judul) => {
     if (window.confirm(`Hapus materi "${judul}"?`)) {
-      setMateriList(prev => prev.filter(m => m.id !== id));
-      if (editingId === id) handleResetForm();
+      try {
+        await materiService.deleteMaterial(id);
+        setMateriList((prev) => prev.filter((m) => m.id !== id));
+        if (editingId === id) handleResetForm();
+      } catch (err) {
+        alert(err?.message || 'Gagal menghapus materi');
+      }
     }
   };
 
   // Toggle Sorting Mata Kuliah Interaktif
   const handleToggleCourseFilter = () => {
-    setCourseFilterOption(prev => {
-      if (prev === 'semua') return 'Basis Data';
-      if (prev === 'Basis Data') return 'Pemrograman Web';
-      return 'semua';
+    const names = Array.from(new Set(courses.map((c) => c.nama)));
+    if (names.length === 0) return;
+    setCourseFilterOption((prev) => {
+      if (prev === 'semua') return names[0];
+      const idx = names.indexOf(prev);
+      if (idx === -1 || idx === names.length - 1) return 'semua';
+      return names[idx + 1];
     });
   };
 
   // Toggle Sorting Terbaru / Terlama
   const handleToggleSort = () => {
-    setSortOption(prev => prev === 'terbaru' ? 'terlama' : 'terbaru');
+    setSortOption((prev) => (prev === 'terbaru' ? 'terlama' : 'terbaru'));
   };
 
   // Filter & Sorting Logic
-  const filteredMateri = materiList.filter(m => {
-    const matchTab = 
-      activeTab === 'semua' ? true :
-      activeTab === 'basisdata' ? m.mkCode === 'IF203' :
-      activeTab === 'web' ? m.mkCode === 'IF205' : true;
-    
-    const matchCourseDropdown = 
-      courseFilterOption === 'semua' ? true :
-      courseFilterOption === 'Basis Data' ? m.mkCode === 'IF203' :
-      courseFilterOption === 'Pemrograman Web' ? m.mkCode === 'IF205' : true;
-
-    const matchSearch = m.judul.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                        m.pertemuan.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchTab && matchCourseDropdown && matchSearch;
-  }).sort((a, b) => {
-    if (sortOption === 'terbaru') {
-      return b.timestamp - a.timestamp;
-    } else {
-      return a.timestamp - b.timestamp;
-    }
-  });
+  const filteredMateri = materiList
+    .filter((m) => {
+      const matchTab = activeTab === 'semua' ? true : m.courseId === activeTab || m.mkCode === activeTab;
+      const matchCourseDropdown =
+        courseFilterOption === 'semua' ? true : m.mataKuliah === courseFilterOption;
+      const q = searchQuery.toLowerCase();
+      const matchSearch =
+        (m.judul || '').toLowerCase().includes(q) ||
+        (m.topik || '').toLowerCase().includes(q) ||
+        String(m.pertemuan || '').includes(q);
+      return matchTab && matchCourseDropdown && matchSearch;
+    })
+    .sort((a, b) => {
+      if (sortOption === 'terbaru') {
+        return (b.timestamp || 0) - (a.timestamp || 0);
+      }
+      return (a.timestamp || 0) - (b.timestamp || 0);
+    });
 
   const groupedMateri = filteredMateri.reduce((acc, item) => {
-    if (!acc[item.mkName]) acc[item.mkName] = [];
-    acc[item.mkName].push(item);
+    const groupTitle = item.mkName || item.mataKuliah || 'Mata Kuliah';
+    if (!acc[groupTitle]) acc[groupTitle] = [];
+    acc[groupTitle].push(item);
     return acc;
   }, {});
 
@@ -668,7 +673,9 @@ const MateriDosen = () => {
           <div className="bg-white rounded-2xl border border-gray-100 p-5 sm:p-6 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
             <div>
               <h2 className="text-sm font-bold text-gray-900">Pustaka materi</h2>
-              <p className="text-xs text-gray-400 mt-0.5">{materiList.length} materi · 2 mata kuliah</p>
+              <p className="text-xs text-gray-400 mt-0.5">
+                {materiList.length} materi · {courses.length} mata kuliah
+              </p>
             </div>
 
             {/* Search & Interactive Sorting Controls */}
@@ -708,11 +715,11 @@ const MateriDosen = () => {
             </div>
 
             {/* Tabs Filter */}
-            <div className="flex items-center gap-6 border-b border-gray-100 text-xs pt-1">
+            <div className="flex items-center gap-6 overflow-x-auto border-b border-gray-100 text-xs pt-1">
               <button 
                 type="button" 
                 onClick={() => setActiveTab('semua')}
-                className={`pb-2.5 cursor-pointer font-medium transition-all ${
+                className={`whitespace-nowrap pb-2.5 cursor-pointer font-medium transition-all ${
                   activeTab === 'semua'
                     ? 'border-b-2 border-[#4F46E5] text-[#4F46E5] font-semibold'
                     : 'text-gray-500 hover:text-gray-900'
@@ -720,28 +727,20 @@ const MateriDosen = () => {
               >
                 Semua materi ({materiList.length})
               </button>
-              <button 
-                type="button" 
-                onClick={() => setActiveTab('basisdata')}
-                className={`pb-2.5 cursor-pointer font-medium transition-all ${
-                  activeTab === 'basisdata'
-                    ? 'border-b-2 border-[#4F46E5] text-[#4F46E5] font-semibold'
-                    : 'text-gray-500 hover:text-gray-900'
-                }`}
-              >
-                Basis Data ({materiList.filter(m => m.mkCode === 'IF203').length})
-              </button>
-              <button 
-                type="button" 
-                onClick={() => setActiveTab('web')}
-                className={`pb-2.5 cursor-pointer font-medium transition-all ${
-                  activeTab === 'web'
-                    ? 'border-b-2 border-[#4F46E5] text-[#4F46E5] font-semibold'
-                    : 'text-gray-500 hover:text-gray-900'
-                }`}
-              >
-                Pemrograman Web ({materiList.filter(m => m.mkCode === 'IF205').length})
-              </button>
+              {courses.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setActiveTab(c.id)}
+                  className={`whitespace-nowrap pb-2.5 cursor-pointer font-medium transition-all ${
+                    activeTab === c.id
+                      ? 'border-b-2 border-[#4F46E5] text-[#4F46E5] font-semibold'
+                      : 'text-gray-500 hover:text-gray-900'
+                  }`}
+                >
+                  {c.nama} ({materiList.filter((m) => m.courseId === c.id).length})
+                </button>
+              ))}
             </div>
 
             {/* Daftar Materi */}
@@ -762,7 +761,7 @@ const MateriDosen = () => {
                       {groupedMateri[mkName].map((item) => (
                         <div key={item.id} className="space-y-1">
                           <p className="text-[10px] font-semibold text-gray-400">
-                            {item.pertemuan}
+                            Pertemuan {item.pertemuan} · {item.topik}
                           </p>
 
                           <div className="p-3.5 bg-[#f8f9fa] border border-gray-100 hover:border-gray-200 rounded-xl flex items-center justify-between transition-all group">
@@ -853,34 +852,57 @@ const MateriDosen = () => {
               </label>
               <div className="relative">
                 <select
-                  value={mataKuliahForm}
-                  onChange={(e) => setMataKuliahForm(e.target.value)}
+                  value={selectedCourseId}
+                  onChange={(e) => setSelectedCourseId(e.target.value)}
                   className="w-full appearance-none bg-white border border-gray-200/90 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#4F46E5] cursor-pointer"
                 >
-                  <option value="Basis Data — TI-3A">Basis Data — TI-3A</option>
-                  <option value="Pemrograman Web — TI-3A">Pemrograman Web — TI-3A</option>
+                  {courses.length === 0 ? (
+                    <option value="">Belum ada kelas — buat kelas di Dashboard</option>
+                  ) : (
+                    courses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.kodeMk} · {c.nama} — {c.kelas}
+                      </option>
+                    ))
+                  )}
                 </select>
                 <ChevronDown className="w-4 h-4 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
             </div>
 
-            {/* Pertemuan */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-gray-700">
-                Pertemuan <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <select
-                  value={pertemuanForm}
-                  onChange={(e) => setPertemuanForm(e.target.value)}
-                  className="w-full appearance-none bg-white border border-gray-200/90 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#4F46E5] cursor-pointer"
-                >
-                  <option value="7 - Normalisasi">7 - Normalisasi</option>
-                  <option value="6 - Query SQL">6 - Query SQL</option>
-                  <option value="5 - Perancangan ERD">5 - Perancangan ERD</option>
-                  <option value="6 - Desain responsif">6 - Desain responsif</option>
-                </select>
-                <ChevronDown className="w-4 h-4 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            {/* Pertemuan & Topik */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-gray-700">
+                  Pertemuan <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <select
+                    value={pertemuanNumForm}
+                    onChange={(e) => setPertemuanNumForm(e.target.value)}
+                    className="w-full appearance-none bg-white border border-gray-200/90 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#4F46E5] cursor-pointer"
+                  >
+                    {Array.from({ length: 16 }, (_, i) => i + 1).map((num) => (
+                      <option key={num} value={String(num)}>
+                        Pertemuan {num}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-4 h-4 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-gray-700">
+                  Topik pembahasan
+                </label>
+                <input
+                  type="text"
+                  value={topikForm}
+                  onChange={(e) => setTopikForm(e.target.value)}
+                  placeholder="Contoh: Normalisasi"
+                  className="w-full bg-white border border-gray-200/90 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#4F46E5]"
+                />
               </div>
             </div>
 
@@ -1033,7 +1055,7 @@ const MateriDosen = () => {
                           <>
                             <button
                               type="button"
-                              onClick={() => window.open(file.url, '_blank', 'noopener,noreferrer')}
+                              onClick={() => window.open(resolveFileUrl(file.url), '_blank', 'noopener,noreferrer')}
                               className="hover:underline cursor-pointer"
                             >
                               Buka

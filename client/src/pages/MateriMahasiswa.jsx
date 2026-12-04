@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   Search,
   SlidersHorizontal,
@@ -13,173 +13,82 @@ import {
   Download,
   ChevronsUpDown,
 } from "lucide-react";
-
-const INITIAL_MATERI_GROUPS = [
-  {
-    id: "if203",
-    kodeMk: "IF203",
-    mataKuliah: "Basis Data",
-    kelas: "TI-3A",
-    dosen: "Dr. Maya Putri, M.Kom.",
-    materiList: [
-      {
-        id: 101,
-        pertemuan: 7,
-        topik: "Normalisasi",
-        isBaru: true,
-        judulFile: "Normalisasi 1NF–3NF",
-        sumber: "Google Drive",
-        tipeLabel: "Google Drive",
-        metaText: "Tautan folder · Ditambahkan 23 Okt 2026",
-        timestamp: new Date("2026-10-23T10:00:00").getTime(),
-        deskripsi:
-          "Konsep ketergantungan fungsional dan tahapan normalisasi dengan contoh perpustakaan digital.",
-        url: "#drive-normalisasi",
-      },
-      {
-        id: 102,
-        pertemuan: 6,
-        topik: "Query SQL",
-        isBaru: false,
-        judulFile: "Modul Latihan Query SQL.pdf",
-        sumber: "PDF",
-        tipeLabel: "PDF",
-        metaText: "1,8 MB · Ditambahkan 19 Okt 2026",
-        timestamp: new Date("2026-10-19T14:00:00").getTime(),
-        deskripsi: "SELECT, WHERE, ORDER BY, dan fungsi agregat.",
-        url: "#pdf-query-sql",
-      },
-      {
-        id: 103,
-        pertemuan: 5,
-        topik: "Perancangan basis data",
-        isBaru: false,
-        judulFile: "Panduan Perancangan ERD.pdf",
-        sumber: "PDF",
-        tipeLabel: "PDF",
-        metaText: "2,4 MB · Ditambahkan 12 Okt 2026",
-        timestamp: new Date("2026-10-12T09:00:00").getTime(),
-        deskripsi:
-          "Entitas, atribut, relasi, dan kardinalitas dalam ERD.",
-        url: "#pdf-erd",
-      },
-      {
-        id: 104,
-        pertemuan: 4,
-        topik: "Aljabar Relasional",
-        isBaru: false,
-        judulFile: "Slide Aljabar Relasional.pdf",
-        sumber: "PDF",
-        tipeLabel: "PDF",
-        metaText: "1,5 MB · Ditambahkan 5 Okt 2026",
-        timestamp: new Date("2026-10-05T09:00:00").getTime(),
-        deskripsi:
-          "Operasi dasar seleksi, proyeksi, union, dan join pada relasi.",
-        url: "#pdf-aljabar",
-      },
-    ],
-  },
-  {
-    id: "if205",
-    kodeMk: "IF205",
-    mataKuliah: "Pemrograman Web",
-    kelas: "TI-3A",
-    dosen: "Dr. Maya Putri, M.Kom.",
-    materiList: [
-      {
-        id: 201,
-        pertemuan: 6,
-        topik: "Desain responsif",
-        isBaru: false,
-        judulFile: "CSS Flexbox & Grid",
-        sumber: "Google Drive",
-        tipeLabel: "Google Drive",
-        metaText: "Tautan presentasi · Ditambahkan 22 Okt 2026",
-        timestamp: new Date("2026-10-22T11:00:00").getTime(),
-        deskripsi: "Teknik layout responsif untuk berbagai ukuran layar.",
-        url: "#drive-flexbox-grid",
-      },
-    ],
-  },
-  {
-    id: "if207",
-    kodeMk: "IF207",
-    mataKuliah: "Jaringan Komputer",
-    kelas: "TI-3A",
-    dosen: "Ir. Budi Santoso, M.T.",
-    materiList: [
-      {
-        id: 301,
-        pertemuan: 7,
-        topik: "Subnetting & CIDR",
-        isBaru: true,
-        judulFile: "Modul Perhitungan Subnetting IPv4.pdf",
-        sumber: "PDF",
-        tipeLabel: "PDF",
-        metaText: "2,1 MB · Ditambahkan 23 Okt 2026",
-        timestamp: new Date("2026-10-23T08:00:00").getTime(),
-        deskripsi:
-          "Pembagian blok alamat IP, subnet mask, dan studi kasus topologi kampus.",
-        url: "#pdf-subnetting",
-      },
-      {
-        id: 302,
-        pertemuan: 6,
-        topik: "Protokol Routing",
-        isBaru: false,
-        judulFile: "Simulasi Packet Tracer Routing Dinamis",
-        sumber: "Google Drive",
-        tipeLabel: "Google Drive",
-        metaText: "Tautan folder · Ditambahkan 16 Okt 2026",
-        timestamp: new Date("2026-10-16T13:00:00").getTime(),
-        deskripsi: "File latihan konfigurasi RIPv2 dan OSPF multi-area.",
-        url: "#drive-routing",
-      },
-    ],
-  },
-  {
-    id: "if209",
-    kodeMk: "IF209",
-    mataKuliah: "Sistem Operasi",
-    kelas: "TI-3A",
-    dosen: "Rina Kartika, S.Kom., M.Cs.",
-    materiList: [
-      {
-        id: 401,
-        pertemuan: 6,
-        topik: "Penjadwalan CPU",
-        isBaru: false,
-        judulFile: "Algoritma Penjadwalan Proses.pdf",
-        sumber: "PDF",
-        tipeLabel: "PDF",
-        metaText: "1,9 MB · Ditambahkan 18 Okt 2026",
-        timestamp: new Date("2026-10-18T10:30:00").getTime(),
-        deskripsi:
-          "Perbandingan FCFS, SJF, Priority Scheduling, dan Round Robin.",
-        url: "#pdf-scheduling",
-      },
-    ],
-  },
-];
+import materiService from "../services/materiService";
+import { resolveFileUrl } from "../services/api";
+import { useAuth } from "../context/AuthContext";
 
 export default function MateriMahasiswa() {
+  const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedMk, setSelectedMk] = useState("Semua mata kuliah");
   const [selectedPertemuan, setSelectedPertemuan] = useState("Semua pertemuan");
   const [selectedSumber, setSelectedSumber] = useState("Semua sumber");
   const [sortBy, setSortBy] = useState("terbaru");
 
-  // Accordion state: default hanya 2 mata kuliah pertama yang terbuka
+  const [activeMateriGroups, setActiveMateriGroups] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchMaterials = async () => {
+      setLoading(true);
+      try {
+        const res = await materiService.getMaterials();
+        const items = Array.isArray(res?.data) ? res.data : [];
+        const map = {};
+        const threeDaysAgo = Date.now() - 3 * 24 * 60 * 60 * 1000;
+        items.forEach((m) => {
+          const courseKey = m.courseId || m.mkCode || "MK";
+          if (!map[courseKey]) {
+            map[courseKey] = {
+              id: courseKey,
+              kodeMk: m.mkCode || "MK",
+              mataKuliah: m.mataKuliah || m.course?.nama || "Mata Kuliah",
+              kelas: m.kelas || m.course?.kelas || "-",
+              dosen: m.course?.dosenName || "Dosen Pengampu",
+              materiList: [],
+            };
+          }
+          const ts = m.timestamp || new Date(m.createdAt).getTime();
+          map[courseKey].materiList.push({
+            id: m.id,
+            pertemuan: m.pertemuan,
+            topik: m.topik,
+            isBaru: ts >= threeDaysAgo,
+            judulFile: m.judul,
+            sumber: m.sumber === "drive" ? "Google Drive" : m.sumber.toUpperCase(),
+            tipeLabel: m.sumber === "drive" ? "Google Drive" : m.sumber.toUpperCase(),
+            metaText: m.meta || (m.sumber === "drive" ? "Google Drive" : "Berkas materi"),
+            timestamp: ts,
+            deskripsi: (m.deskripsi || "").replace(/<[^>]+>/g, ""),
+            url: m.url || m.previewUrl || "",
+            downloadUrl: m.downloadUrl || m.url || "",
+          });
+        });
+        setActiveMateriGroups(Object.values(map));
+      } catch (err) {
+        console.error("Gagal mengambil materi mahasiswa:", err);
+        setActiveMateriGroups([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchMaterials();
+  }, []);
+
+  // Accordion state
   const [expandedCourses, setExpandedCourses] = useState({});
 
   // State "Lihat semua pertemuan" di dalam masing-masing kartu matkul (> 3 materi)
   const [showAllMeetings, setShowAllMeetings] = useState({});
 
-  // State Terakhir Dibuka
-  const [lastOpened, setLastOpened] = useState({
-    judulFile: "Modul Latihan Query SQL.pdf",
-    sumber: "PDF",
-    waktuText: "22 Oktober 2026, 08.30 WIB",
+  const lastOpenedStorageKey = `nugasyuk_last_material_${user?.id || "mhs"}`;
+  const [lastOpened, setLastOpened] = useState(() => {
+    try {
+      const saved = localStorage.getItem(`nugasyuk_last_material_${user?.id || "mhs"}`);
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
   });
 
   // Toast feedback ringan saat klik Buka / Unduh
@@ -194,31 +103,31 @@ export default function MateriMahasiswa() {
   const mataKuliahOptions = useMemo(() => {
     return [
       "Semua mata kuliah",
-      ...INITIAL_MATERI_GROUPS.map((g) => g.mataKuliah),
+      ...activeMateriGroups.map((g) => g.mataKuliah),
     ];
-  }, []);
+  }, [activeMateriGroups]);
 
   const pertemuanOptions = useMemo(() => {
     const nums = new Set();
-    INITIAL_MATERI_GROUPS.forEach((g) =>
+    activeMateriGroups.forEach((g) =>
       g.materiList.forEach((m) => nums.add(m.pertemuan))
     );
     const sorted = Array.from(nums).sort((a, b) => b - a);
     return ["Semua pertemuan", ...sorted.map((n) => `Pertemuan ${n}`)];
-  }, []);
+  }, [activeMateriGroups]);
 
   // Hitung total berkas PDF & Google Drive keseluruhan
   const sourceTotals = useMemo(() => {
     let pdf = 0;
     let drive = 0;
-    INITIAL_MATERI_GROUPS.forEach((g) => {
+    activeMateriGroups.forEach((g) => {
       g.materiList.forEach((m) => {
         if (m.sumber === "PDF") pdf += 1;
         else if (m.sumber === "Google Drive") drive += 1;
       });
     });
     return { pdf, drive };
-  }, []);
+  }, [activeMateriGroups]);
 
   // Apakah sedang ada filter/pencarian aktif?
   const isFilteringActive =
@@ -229,7 +138,7 @@ export default function MateriMahasiswa() {
 
   // Filter & Sort data mata kuliah beserta daftar materinya
   const filteredGroups = useMemo(() => {
-    return INITIAL_MATERI_GROUPS.filter(
+    return activeMateriGroups.filter(
       (group) =>
         selectedMk === "Semua mata kuliah" || group.mataKuliah === selectedMk
     )
@@ -270,6 +179,7 @@ export default function MateriMahasiswa() {
       })
       .filter((group) => group.materiList.length > 0);
   }, [
+    activeMateriGroups,
     searchQuery,
     selectedMk,
     selectedPertemuan,
@@ -316,11 +226,26 @@ export default function MateriMahasiswa() {
     const hh = String(now.getHours()).padStart(2, "0");
     const mm = String(now.getMinutes()).padStart(2, "0");
 
-    setLastOpened({
+    const targetUrl = resolveFileUrl(
+      actionType === "Unduh" ? item.downloadUrl || item.url : item.url || item.downloadUrl
+    );
+
+    const nextLastOpened = {
       judulFile: item.judulFile,
       sumber: item.sumber,
       waktuText: `${datePart}, ${hh}.${mm} WIB`,
-    });
+      url: targetUrl,
+    };
+    setLastOpened(nextLastOpened);
+    try {
+      localStorage.setItem(lastOpenedStorageKey, JSON.stringify(nextLastOpened));
+    } catch {
+      // ignore
+    }
+
+    if (targetUrl) {
+      window.open(targetUrl, "_blank", "noopener,noreferrer");
+    }
 
     showToast(
       actionType === "Unduh"
@@ -408,7 +333,11 @@ export default function MateriMahasiswa() {
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {/* ================= KOLOM KIRI: DAFTAR MATA KULIAH (ACCORDION) ================= */}
         <div className="space-y-4 lg:col-span-8">
-          {filteredGroups.length === 0 ? (
+          {loading ? (
+            <div className="rounded-2xl border border-slate-200/80 bg-white py-14 text-center text-[13px] text-slate-400">
+              Memuat materi perkuliahan dari database...
+            </div>
+          ) : filteredGroups.length === 0 ? (
             <div className="rounded-2xl border border-slate-200/80 bg-white py-14 text-center">
               <p className="text-[13px] font-medium text-slate-500">
                 Tidak ada materi yang sesuai dengan kriteria pencarian.
@@ -688,39 +617,44 @@ export default function MateriMahasiswa() {
           </div>
 
           {/* 2. Kartu Terakhir Dibuka */}
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6">
-            <h2 className="text-[15px] font-bold text-slate-800">
-              Terakhir dibuka
-            </h2>
+          {lastOpened && (
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6">
+              <h2 className="text-[15px] font-bold text-slate-800">
+                Terakhir dibuka
+              </h2>
 
-            <div className="mt-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50/80 text-indigo-600">
-                {lastOpened.sumber === "Google Drive" ? (
-                  <FolderOpen size={18} strokeWidth={1.9} />
-                ) : (
-                  <FileText size={18} strokeWidth={1.9} />
-                )}
+              <div className="mt-4">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50/80 text-indigo-600">
+                  {lastOpened.sumber === "Google Drive" ? (
+                    <FolderOpen size={18} strokeWidth={1.9} />
+                  ) : (
+                    <FileText size={18} strokeWidth={1.9} />
+                  )}
+                </div>
+
+                <p className="mt-3 text-[13px] font-bold text-slate-800">
+                  {lastOpened.judulFile}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-400">
+                  {lastOpened.waktuText}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (lastOpened.url) {
+                      window.open(lastOpened.url, "_blank", "noopener,noreferrer");
+                    }
+                    showToast(`Membuka kembali "${lastOpened.judulFile}"...`);
+                  }}
+                  className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-semibold text-indigo-600 hover:underline"
+                >
+                  <span>Buka kembali</span>
+                  <ArrowRight size={14} />
+                </button>
               </div>
-
-              <p className="mt-3 text-[13px] font-bold text-slate-800">
-                {lastOpened.judulFile}
-              </p>
-              <p className="mt-1 text-[11px] text-slate-400">
-                {lastOpened.waktuText}
-              </p>
-
-              <button
-                type="button"
-                onClick={() =>
-                  showToast(`Membuka kembali "${lastOpened.judulFile}"...`)
-                }
-                className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-semibold text-indigo-600 hover:underline"
-              >
-                <span>Buka kembali</span>
-                <ArrowRight size={14} />
-              </button>
             </div>
-          </div>
+          )}
 
           {/* 3. Info Box Materi Google Drive */}
           <div className="flex items-start gap-3 rounded-2xl bg-indigo-50/75 p-4">

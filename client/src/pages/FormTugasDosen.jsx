@@ -16,6 +16,10 @@ import {
   Check
 } from 'lucide-react';
 import { getSystemDateIndonesian } from '../utils/dateHelper';
+import tugasService from '../services/tugasService';
+import materiService from '../services/materiService';
+import { useAuth } from '../context/AuthContext';
+import { resolveFileUrl } from '../services/api';
 
 // ---------- Editor teks sederhana (tebal, miring, daftar, tautan) ----------
 const escapeHtml = (t) =>
@@ -433,35 +437,68 @@ const FormTugasDosen = () => {
   const timeInputRef = useRef(null);
   const fileInputRef = useRef(null);
 
-  // Form State: Jika buat tugas, isinya KOSONG. Jika edit, berisi data prefilled (format YYYY-MM-DD dan HH:mm untuk input date/time).
-  const [mataKuliah, setMataKuliah] = useState(
-    isEditMode ? 'IF203 · Basis Data — TI-3A' : ''
-  );
-  const [judulTugas, setJudulTugas] = useState(
-    isEditMode ? 'Perancangan ERD' : ''
-  );
-  const [deskripsiTugas, setDeskripsiTugas] = useState(
-    isEditMode 
-      ? textToHtml(`Rancang ERD untuk sistem perpustakaan digital.\n\n1. Identifikasi minimal 5 entitas beserta atributnya.\n2. Tentukan primary key, foreign key, dan kardinalitas.\n3. Jelaskan relasi dan asumsi desain Anda.\n\nKumpulkan diagram dan penjelasan dalam satu berkas PDF. Gunakan format nama: NIM_Nama_ERD.pdf.`)
-      : ''
-  );
-  const [tanggalDeadline, setTanggalDeadline] = useState(
-    isEditMode ? '2026-10-26' : ''
-  );
-  const [jamDeadline, setJamDeadline] = useState(
-    isEditMode ? '23:59' : ''
-  );
-  const [nilaiMaksimal, setNilaiMaksimal] = useState(
-    isEditMode ? '100' : '100'
-  );
-  const [files, setFiles] = useState(
-    isEditMode ? [
-      { name: 'Panduan_Perancangan_ERD.pdf', size: '2,4 MB', type: 'PDF' }
-    ] : []
-  );
+  const { user } = useAuth();
+  const dosenName = user?.namaLengkap || user?.name || 'Dosen Pengampu';
+
+  // Form State
+  const [courses, setCourses] = useState([]);
+  const [rawFile, setRawFile] = useState(null);
+  const [selectedCourseId, setSelectedCourseId] = useState('');
+  const [judulTugas, setJudulTugas] = useState('');
+  const [deskripsiTugas, setDeskripsiTugas] = useState('');
+  const [tanggalDeadline, setTanggalDeadline] = useState('');
+  const [jamDeadline, setJamDeadline] = useState('23:59');
+  const [nilaiMaksimal, setNilaiMaksimal] = useState('100');
+  const [files, setFiles] = useState([]);
+  const [dikumpulkanCount, setDikumpulkanCount] = useState(0);
+  const [assignmentStatus, setAssignmentStatus] = useState('aktif');
 
   const [isSaved, setIsSaved] = useState(false);
   const [deskripsiError, setDeskripsiError] = useState(false);
+
+  useEffect(() => {
+    const initData = async () => {
+      try {
+        const cRes = await materiService.getCourses();
+        const courseData = Array.isArray(cRes?.data) ? cRes.data : [];
+        setCourses(courseData);
+        const preferredCourseId = localStorage.getItem('selectedCourseId');
+        const defaultCourse = courseData.find((c) => c.id === preferredCourseId) || courseData[0];
+        if (!isEditMode && defaultCourse) {
+          setSelectedCourseId(defaultCourse.id);
+        }
+
+        if (isEditMode && id) {
+          const aRes = await tugasService.getAssignmentById(id);
+          if (aRes?.data) {
+            const a = aRes.data;
+            setJudulTugas(a.judul || '');
+            const descVal = a.deskripsi || '';
+            setDeskripsiTugas(descVal.includes('<') ? descVal : textToHtml(descVal));
+            setTanggalDeadline(a.tanggalDeadline || '');
+            setJamDeadline(a.jamDeadline || '23:59');
+            setNilaiMaksimal(String(a.nilaiMaksimal || 100));
+            setDikumpulkanCount(a.dikumpulkan || 0);
+            setAssignmentStatus(a.statusCode || a.status || 'aktif');
+            if (a.course) {
+              setSelectedCourseId(a.course.id || a.course._id || '');
+            }
+            if (a.lampiran && a.lampiran.nama) {
+              setFiles([{
+                name: a.lampiran.nama,
+                size: a.lampiran.info,
+                url: a.lampiran.url || '',
+                type: a.lampiran.info?.includes('Google Drive') ? 'GDRIVE' : 'FILE',
+              }]);
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Gagal inisialisasi data form tugas:', err);
+      }
+    };
+    initData();
+  }, [id, isEditMode]);
 
   // Tab lampiran: 'dokumen' | 'gdrive'
   const [lampiranTab, setLampiranTab] = useState('dokumen');
@@ -472,6 +509,7 @@ const FormTugasDosen = () => {
   const handleFileChange = (e) => {
     const uploadedFiles = Array.from(e.target.files || []);
     if (uploadedFiles.length > 0) {
+      setRawFile(uploadedFiles[0]);
       const newFiles = uploadedFiles.map(file => ({
         name: file.name,
         size: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
@@ -507,19 +545,61 @@ const FormTugasDosen = () => {
 
   const handleRemoveFile = (index) => {
     setFiles(prev => prev.filter((_, idx) => idx !== index));
+    setRawFile(null);
   };
 
-  const handleSubmit = (e) => {
+  const selectedCourse = courses.find((c) => c.id === selectedCourseId) || courses[0] || null;
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!selectedCourseId) {
+      alert('Pilih kelas/mata kuliah terlebih dahulu. Jika belum ada kelas, buat kelas di Dashboard.');
+      return;
+    }
     if (!htmlToText(deskripsiTugas).trim()) {
       setDeskripsiError(true);
       document.getElementById('deskripsi-editor')?.focus();
       return;
     }
-    setIsSaved(true);
-    setTimeout(() => {
-      navigate('/tugas');
-    }, 800);
+
+    const linkAttachment = files.find((f) => f.url && f.type === 'GDRIVE');
+
+    try {
+      let payload;
+      if (rawFile) {
+        payload = new FormData();
+        payload.append('file', rawFile);
+        payload.append('courseId', selectedCourseId);
+        payload.append('judul', judulTugas);
+        payload.append('deskripsi', deskripsiTugas);
+        payload.append('tanggalDeadline', tanggalDeadline);
+        payload.append('jamDeadline', jamDeadline);
+        payload.append('nilaiMaksimal', nilaiMaksimal);
+      } else {
+        payload = {
+          courseId: selectedCourseId,
+          judul: judulTugas,
+          deskripsi: deskripsiTugas,
+          tanggalDeadline,
+          jamDeadline,
+          nilaiMaksimal,
+          ...(linkAttachment ? { lampiranUrl: linkAttachment.url, lampiranNama: linkAttachment.name } : {}),
+        };
+      }
+
+      if (isEditMode && id) {
+        await tugasService.updateAssignment(id, payload);
+      } else {
+        await tugasService.createAssignment(payload);
+      }
+
+      setIsSaved(true);
+      setTimeout(() => {
+        navigate('/tugas');
+      }, 800);
+    } catch (err) {
+      alert(err?.message || 'Gagal menyimpan tugas');
+    }
   };
 
   return (
@@ -531,18 +611,18 @@ const FormTugasDosen = () => {
             {isEditMode ? 'Edit tugas' : 'Buat tugas'}
           </h1>
           <p className="text-xs text-gray-400 mt-1">
-            {isEditMode ? 'Tugas / Perancangan ERD / Edit' : 'Tugas / Buat tugas baru'}
+            {isEditMode ? `Tugas / ${judulTugas || 'Edit'}` : 'Tugas / Buat tugas baru'}
           </p>
         </div>
 
         {/* Badge Status */}
         {isEditMode ? (
           <span className="self-start sm:self-auto inline-flex items-center px-3 py-1 bg-[#EAF8F1] text-[#10B981] text-xs font-semibold rounded-full">
-            Aktif · 24 pengumpulan
+            {assignmentStatus === 'draf' ? 'Draf' : 'Aktif'} · {dikumpulkanCount} pengumpulan
           </span>
         ) : (
           <span className="self-start sm:self-auto inline-flex items-center px-3 py-1 bg-[#EEF2FF] text-[#4F46E5] text-xs font-semibold rounded-full">
-            Draf baru
+            Tugas baru
           </span>
         )}
       </div>
@@ -567,15 +647,20 @@ const FormTugasDosen = () => {
               </label>
               <div className="relative">
                 <select
-                  value={mataKuliah}
-                  onChange={(e) => setMataKuliah(e.target.value)}
+                  value={selectedCourseId}
+                  onChange={(e) => setSelectedCourseId(e.target.value)}
                   required
                   className="w-full appearance-none bg-white border border-gray-200/90 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#4F46E5] transition-colors cursor-pointer"
                 >
-                  <option value="" disabled>Pilih mata kuliah...</option>
-                  <option value="IF203 · Basis Data — TI-3A">IF203 · Basis Data — TI-3A</option>
-                  <option value="IF205 · Pemrograman Web — TI-3A">IF205 · Pemrograman Web — TI-3A</option>
-                  <option value="IF301 · Kecerdasan Buatan — TI-5B">IF301 · Kecerdasan Buatan — TI-5B</option>
+                  {courses.length === 0 ? (
+                    <option value="" disabled>Belum ada kelas — buat kelas di Dashboard</option>
+                  ) : (
+                    courses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.kodeMk} · {c.nama} — {c.kelas}
+                      </option>
+                    ))
+                  )}
                 </select>
                 <ChevronDown className="w-4 h-4 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
@@ -790,14 +875,18 @@ const FormTugasDosen = () => {
                     </div>
 
                     <div className="flex items-center gap-3 text-xs font-semibold text-[#4F46E5] shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => file.url && window.open(file.url, '_blank', 'noopener,noreferrer')}
-                        className="hover:underline cursor-pointer"
-                      >
-                        Buka
-                      </button>
-                      <span className="text-gray-300">·</span>
+                      {file.url && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => window.open(resolveFileUrl(file.url), '_blank', 'noopener,noreferrer')}
+                            className="hover:underline cursor-pointer"
+                          >
+                            Buka
+                          </button>
+                          <span className="text-gray-300">·</span>
+                        </>
+                      )}
                       <button 
                         type="button" 
                         onClick={() => handleRemoveFile(idx)}
@@ -825,7 +914,11 @@ const FormTugasDosen = () => {
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-gray-700">Kelas peserta</label>
               <div className="flex items-center justify-between bg-[#f8f9fa] border border-gray-200/80 rounded-xl px-3.5 py-2.5 text-xs text-gray-700">
-                <span className="font-medium">TI-3A · 32 mahasiswa</span>
+                <span className="font-medium">
+                  {selectedCourse
+                    ? `${selectedCourse.kelas} · ${selectedCourse.enrolledStudents?.length ?? 0} mahasiswa`
+                    : 'Belum ada kelas dipilih'}
+                </span>
                 <Users className="w-4 h-4 text-gray-400" />
               </div>
             </div>
@@ -849,8 +942,8 @@ const FormTugasDosen = () => {
               </span>
               <p className="text-[11px] text-gray-400 mt-2.5 leading-relaxed">
                 {isEditMode 
-                  ? 'Dibuat 19 Oktober 2026 oleh Dr. Maya Putri, M.Kom.' 
-                  : 'Akan diterbitkan oleh Dr. Maya Putri, M.Kom.'}
+                  ? `Dikelola oleh ${dosenName}` 
+                  : `Akan diterbitkan oleh ${dosenName}`}
               </p>
             </div>
           </div>
@@ -860,9 +953,9 @@ const FormTugasDosen = () => {
             <div className="bg-[#FEF3C7]/60 border border-[#FDE68A] rounded-2xl p-4 flex items-start gap-3 shadow-xs">
               <AlertCircle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
               <div className="text-xs leading-relaxed">
-                <p className="font-bold text-[#92400E]">Sudah ada 24 pengumpulan.</p>
+                <p className="font-bold text-[#92400E]">Sudah ada {dikumpulkanCount} pengumpulan.</p>
                 <p className="text-[#B45309] mt-0.5">
-                  Perubahan instruksi dan deadline akan diinformasikan kepada seluruh mahasiswa.
+                  Perubahan instruksi dan deadline akan memengaruhi tampilan tugas mahasiswa.
                 </p>
               </div>
             </div>

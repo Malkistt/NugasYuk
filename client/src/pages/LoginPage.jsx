@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import campusImage from "../assets/hero.png";
+import { useAuth } from "../context/AuthContext";
 
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
@@ -17,24 +18,29 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   const navigate = useNavigate();
+  const { login } = useAuth();
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setLoading(true);
+    setError("");
 
-    // Simulasi proses login sebelum integrasi API Backend
-    setTimeout(() => {
-      setLoading(false);
-
-      // Cek email untuk menentukan simulasi role redirect
-      if (email.toLowerCase().includes("dosen")) {
+    try {
+      const res = await login({ email, password });
+      const userRole = res.data?.user?.role;
+      if (userRole === "dosen") {
         navigate("/dashboarddosen");
       } else {
         navigate("/mahasiswa/dashboard");
       }
-    }, 600);
+    } catch (err) {
+      setError(err?.message || "Email atau kata sandi tidak valid");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -106,6 +112,11 @@ export default function LoginPage() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {error && (
+              <div className="p-3 text-[12px] text-rose-600 bg-rose-50 border border-rose-200 rounded-lg">
+                {error}
+              </div>
+            )}
             <div>
               <label htmlFor="email" className="mb-1.5 block text-[11px] font-semibold text-slate-700">
                 Email kampus
