@@ -21,7 +21,6 @@ import materiService from '../services/materiService';
 import { useAuth } from '../context/AuthContext';
 import { resolveFileUrl } from '../services/api';
 
-// ---------- Editor teks sederhana (tebal, miring, daftar, tautan) ----------
 const escapeHtml = (t) =>
   t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const textToHtml = (t) =>
@@ -30,7 +29,6 @@ const textToHtml = (t) =>
     .map((baris) => `<div>${baris ? escapeHtml(baris) : '<br>'}</div>`)
     .join('');
 
-// Elemen yang dianggap blok; teks/inline langsung di akar editor akan dibungkus <div>
 const BLOCK_TAGS = new Set(['DIV', 'P', 'UL', 'OL', 'LI', 'BLOCKQUOTE']);
 const htmlToText = (h) => {
   const d = document.createElement('div');
@@ -38,7 +36,6 @@ const htmlToText = (h) => {
   return d.textContent || '';
 };
 
-// Hanya menerima http, https, dan mailto
 const normalizeUrl = (raw) => {
   const v = raw.trim();
   if (!v) return null;
@@ -67,7 +64,6 @@ const RichTextEditor = ({ id, value, onChange, invalid, placeholder }) => {
   const [linkEditing, setLinkEditing] = useState(false);
   const [linkError, setLinkError] = useState('');
 
-  // Sinkronkan isi awal / perubahan dari luar (tidak mengganggu kursor saat mengetik)
   useLayoutEffect(() => {
     const el = editorRef.current;
     if (el && el.innerHTML !== value && document.activeElement !== el) {
@@ -108,8 +104,6 @@ const RichTextEditor = ({ id, value, onChange, invalid, placeholder }) => {
     return () => document.removeEventListener('selectionchange', updateFmt);
   }, []);
 
-  // Chrome memindahkan kursor ke awal baris saat membuat daftar jika teks tidak berada di dalam blok.
-  // Jadi teks di akar editor selalu dibungkus <div>, dengan posisi kursor dipertahankan.
   const wrapRootInlines = () => {
     const el = editorRef.current;
     if (!el) return;
@@ -157,14 +151,12 @@ const RichTextEditor = ({ id, value, onChange, invalid, placeholder }) => {
     onChange(kosong ? '' : el.innerHTML);
   };
 
-  // Blok terdekat (div / li / ...) dari sebuah node
   const blockOf = (node) => {
     let n = node && node.nodeType === 1 ? node : node && node.parentElement;
     while (n && n !== editorRef.current && !BLOCK_TAGS.has(n.nodeName)) n = n.parentElement;
     return n;
   };
 
-  // Pindahkan kursor ke posisi karakter ke-`offset` di dalam blok tempat kursor berada sekarang
   const placeCaretInBlock = (offset) => {
     const sel = window.getSelection();
     if (!sel || !sel.rangeCount) return;
@@ -191,7 +183,6 @@ const RichTextEditor = ({ id, value, onChange, invalid, placeholder }) => {
     editorRef.current.focus();
     wrapRootInlines();
 
-    // Chrome memindahkan kursor ke awal baris setelah perintah daftar; simpan dulu posisinya
     let posisiKursor = null;
     if (cmd === 'insertUnorderedList') {
       const r = getRange();
@@ -226,7 +217,6 @@ const RichTextEditor = ({ id, value, onChange, invalid, placeholder }) => {
     }
   };
 
-  // ----- Tautan -----
   const openLink = () => {
     let r = getRange();
     if (!r) {
@@ -245,7 +235,7 @@ const RichTextEditor = ({ id, value, onChange, invalid, placeholder }) => {
   };
 
   useEffect(() => {
-    if (linkOpen) urlInputRef.current?.focus();
+    if (linkOpen && urlInputRef.current) urlInputRef.current.focus();
   }, [linkOpen]);
 
   const closeLink = () => {
@@ -298,7 +288,6 @@ const RichTextEditor = ({ id, value, onChange, invalid, placeholder }) => {
     updateFmt();
   };
 
-  // ----- Event editor -----
   const handlePaste = (e) => {
     e.preventDefault();
     const teks = e.clipboardData.getData('text/plain');
@@ -317,12 +306,10 @@ const RichTextEditor = ({ id, value, onChange, invalid, placeholder }) => {
     `p-1.5 rounded transition-colors cursor-pointer ${
       aktif ? 'bg-white text-[#4F46E5] shadow-sm' : 'hover:bg-white hover:text-gray-900'
     }`;
-  // Cegah tombol mencuri fokus supaya seleksi teks tetap ada
   const keepFocus = (e) => e.preventDefault();
 
   return (
     <div>
-      {/* Toolbar */}
       <div className="flex items-center gap-1 p-1 bg-gray-50 border border-gray-200/90 rounded-t-xl text-gray-500">
         <button type="button" title="Tebal (Ctrl+B)" aria-label="Tebal" aria-pressed={fmt.bold}
           onMouseDown={keepFocus} onClick={() => exec('bold')} className={btnCls(fmt.bold)}>
@@ -342,7 +329,6 @@ const RichTextEditor = ({ id, value, onChange, invalid, placeholder }) => {
         </button>
       </div>
 
-      {/* Panel tautan */}
       {linkOpen && (
         <div className="border border-t-0 border-gray-200/90 bg-white p-3 space-y-2">
           {needsLinkText && (
@@ -393,7 +379,6 @@ const RichTextEditor = ({ id, value, onChange, invalid, placeholder }) => {
         </div>
       )}
 
-      {/* Area tulis */}
       <div className={`border border-t-0 rounded-b-xl p-3 bg-white space-y-2 ${invalid ? 'border-red-300' : 'border-gray-200/90'}`}>
         <p className="text-[11px] font-semibold text-gray-400">Instruksi pengerjaan</p>
         <div className="relative">
@@ -427,28 +412,26 @@ const FormTugasDosen = () => {
   const { id } = useParams();
   const location = useLocation();
 
-  // Mode: jika URL mengandung "/edit" maka mode edit (prefilled), jika "/buat" maka mode buat tugas (isinya kosong)
   const isEditMode = location.pathname.includes('/edit') || Boolean(id);
 
   const [systemDate] = useState(() => getSystemDateIndonesian());
 
-  // Refs untuk input date & time agar bisa memicu showPicker() lewat ikon
   const dateInputRef = useRef(null);
   const timeInputRef = useRef(null);
   const fileInputRef = useRef(null);
 
   const { user } = useAuth();
-  const dosenName = user?.namaLengkap || user?.name || 'Dosen Pengampu';
+  const dosenName = (user && (user.namaLengkap || user.name)) || 'Dosen Pengampu';
 
   // Form State
   const [courses, setCourses] = useState([]);
-  const [rawFile, setRawFile] = useState(null);
   const [selectedCourseId, setSelectedCourseId] = useState('');
   const [judulTugas, setJudulTugas] = useState('');
   const [deskripsiTugas, setDeskripsiTugas] = useState('');
   const [tanggalDeadline, setTanggalDeadline] = useState('');
   const [jamDeadline, setJamDeadline] = useState('23:59');
   const [nilaiMaksimal, setNilaiMaksimal] = useState('100');
+  const [wajibTeks, setWajibTeks] = useState(false);
   const [files, setFiles] = useState([]);
   const [dikumpulkanCount, setDikumpulkanCount] = useState(0);
   const [assignmentStatus, setAssignmentStatus] = useState('aktif');
@@ -460,7 +443,7 @@ const FormTugasDosen = () => {
     const initData = async () => {
       try {
         const cRes = await materiService.getCourses();
-        const courseData = Array.isArray(cRes?.data) ? cRes.data : [];
+        const courseData = Array.isArray(cRes && cRes.data) ? cRes.data : [];
         setCourses(courseData);
         const preferredCourseId = localStorage.getItem('selectedCourseId');
         const defaultCourse = courseData.find((c) => c.id === preferredCourseId) || courseData[0];
@@ -470,7 +453,7 @@ const FormTugasDosen = () => {
 
         if (isEditMode && id) {
           const aRes = await tugasService.getAssignmentById(id);
-          if (aRes?.data) {
+          if (aRes && aRes.data) {
             const a = aRes.data;
             setJudulTugas(a.judul || '');
             const descVal = a.deskripsi || '';
@@ -478,19 +461,36 @@ const FormTugasDosen = () => {
             setTanggalDeadline(a.tanggalDeadline || '');
             setJamDeadline(a.jamDeadline || '23:59');
             setNilaiMaksimal(String(a.nilaiMaksimal || 100));
+            setWajibTeks(Boolean(a.wajibTeks));
             setDikumpulkanCount(a.dikumpulkan || 0);
             setAssignmentStatus(a.statusCode || a.status || 'aktif');
             if (a.course) {
               setSelectedCourseId(a.course.id || a.course._id || '');
             }
-            if (a.lampiran && a.lampiran.nama) {
-              setFiles([{
-                name: a.lampiran.nama,
-                size: a.lampiran.info,
-                url: a.lampiran.url || '',
-                type: a.lampiran.info?.includes('Google Drive') ? 'GDRIVE' : 'FILE',
-              }]);
-            }
+
+            const existingList =
+              Array.isArray(a.lampiranList) && a.lampiranList.length > 0
+                ? a.lampiranList
+                : a.lampiran && a.lampiran.nama
+                ? [a.lampiran]
+                : [];
+
+            setFiles(
+              existingList.map((item) => {
+                const isGdrive =
+                  item.tipe === 'GDRIVE' ||
+                  (item.info && item.info.includes('Google Drive'));
+                const extParts = (item.nama || '').split('.');
+                const ext = extParts.length > 1 ? extParts.pop().toUpperCase() : 'FILE';
+                return {
+                  name: item.nama || '',
+                  size: item.info || '',
+                  url: item.url || '',
+                  type: isGdrive ? 'GDRIVE' : ext,
+                  isExisting: true,
+                };
+              })
+            );
           }
         }
       } catch (err) {
@@ -500,23 +500,28 @@ const FormTugasDosen = () => {
     initData();
   }, [id, isEditMode]);
 
-  // Tab lampiran: 'dokumen' | 'gdrive'
   const [lampiranTab, setLampiranTab] = useState('dokumen');
   const [linkInput, setLinkInput] = useState('');
   const [linkError, setLinkError] = useState('');
 
-  // Handle Drag & Drop or Click Upload
+  // Handle Multi-File Upload
   const handleFileChange = (e) => {
     const uploadedFiles = Array.from(e.target.files || []);
     if (uploadedFiles.length > 0) {
-      setRawFile(uploadedFiles[0]);
-      const newFiles = uploadedFiles.map(file => ({
-        name: file.name,
-        size: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
-        type: file.name.split('.').pop()?.toUpperCase() || 'FILE'
-      }));
-      setFiles(prev => [...prev, ...newFiles]);
+      const newFiles = uploadedFiles.map((file) => {
+        const extParts = file.name.split('.');
+        const ext = extParts.length > 1 ? extParts.pop().toUpperCase() : 'FILE';
+        return {
+          name: file.name,
+          size: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
+          type: ext,
+          rawFile: file,
+          isExisting: false,
+        };
+      });
+      setFiles((prev) => [...prev, ...newFiles]);
     }
+    e.target.value = '';
   };
 
   // Tambah link Google Drive
@@ -538,14 +543,16 @@ const FormTugasDosen = () => {
       setLinkError('Link harus berasal dari Google Drive (drive.google.com atau docs.google.com).');
       return;
     }
-    setFiles(prev => [...prev, { name: url, url, size: '', type: 'GDRIVE' }]);
+    setFiles((prev) => [
+      ...prev,
+      { name: url, url, size: 'Link Google Drive', type: 'GDRIVE', isExisting: false },
+    ]);
     setLinkInput('');
     setLinkError('');
   };
 
   const handleRemoveFile = (index) => {
-    setFiles(prev => prev.filter((_, idx) => idx !== index));
-    setRawFile(null);
+    setFiles((prev) => prev.filter((_, idx) => idx !== index));
   };
 
   const selectedCourse = courses.find((c) => c.id === selectedCourseId) || courses[0] || null;
@@ -558,34 +565,44 @@ const FormTugasDosen = () => {
     }
     if (!htmlToText(deskripsiTugas).trim()) {
       setDeskripsiError(true);
-      document.getElementById('deskripsi-editor')?.focus();
+      const editorEl = document.getElementById('deskripsi-editor');
+      if (editorEl) editorEl.focus();
       return;
     }
 
-    const linkAttachment = files.find((f) => f.url && f.type === 'GDRIVE');
-
     try {
-      let payload;
-      if (rawFile) {
-        payload = new FormData();
-        payload.append('file', rawFile);
-        payload.append('courseId', selectedCourseId);
-        payload.append('judul', judulTugas);
-        payload.append('deskripsi', deskripsiTugas);
-        payload.append('tanggalDeadline', tanggalDeadline);
-        payload.append('jamDeadline', jamDeadline);
-        payload.append('nilaiMaksimal', nilaiMaksimal);
-      } else {
-        payload = {
-          courseId: selectedCourseId,
-          judul: judulTugas,
-          deskripsi: deskripsiTugas,
-          tanggalDeadline,
-          jamDeadline,
-          nilaiMaksimal,
-          ...(linkAttachment ? { lampiranUrl: linkAttachment.url, lampiranNama: linkAttachment.name } : {}),
-        };
-      }
+      const payload = new FormData();
+      payload.append('courseId', selectedCourseId);
+      payload.append('judul', judulTugas);
+      payload.append('deskripsi', deskripsiTugas);
+      payload.append('tanggalDeadline', tanggalDeadline);
+      payload.append('jamDeadline', jamDeadline);
+      payload.append('nilaiMaksimal', nilaiMaksimal);
+      payload.append('wajibTeks', String(wajibTeks));
+
+      const existingItems = files
+        .filter((f) => f.isExisting)
+        .map((f) => ({
+          nama: f.name,
+          info: f.size,
+          url: f.url,
+          tipe: f.type === 'GDRIVE' ? 'GDRIVE' : 'FILE',
+        }));
+      payload.append('existingLampiran', JSON.stringify(existingItems));
+
+      const newLinks = files
+        .filter((f) => !f.isExisting && f.type === 'GDRIVE')
+        .map((f) => ({
+          nama: f.name,
+          url: f.url,
+        }));
+      payload.append('links', JSON.stringify(newLinks));
+
+      files
+        .filter((f) => !f.isExisting && f.rawFile)
+        .forEach((f) => {
+          payload.append('files', f.rawFile);
+        });
 
       if (isEditMode && id) {
         await tugasService.updateAssignment(id, payload);
@@ -598,7 +615,7 @@ const FormTugasDosen = () => {
         navigate('/tugas');
       }, 800);
     } catch (err) {
-      alert(err?.message || 'Gagal menyimpan tugas');
+      alert((err && err.message) || 'Gagal menyimpan tugas');
     }
   };
 
@@ -615,7 +632,6 @@ const FormTugasDosen = () => {
           </p>
         </div>
 
-        {/* Badge Status */}
         {isEditMode ? (
           <span className="self-start sm:self-auto inline-flex items-center px-3 py-1 bg-[#EAF8F1] text-[#10B981] text-xs font-semibold rounded-full">
             {assignmentStatus === 'draf' ? 'Draf' : 'Aktif'} · {dikumpulkanCount} pengumpulan
@@ -640,7 +656,6 @@ const FormTugasDosen = () => {
               <p className="text-xs text-gray-400 mt-0.5">Detail ini akan ditampilkan kepada mahasiswa.</p>
             </div>
 
-            {/* Field Mata Kuliah */}
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-gray-700">
                 Mata kuliah <span className="text-red-500">*</span>
@@ -666,7 +681,6 @@ const FormTugasDosen = () => {
               </div>
             </div>
 
-            {/* Field Judul Tugas */}
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-gray-700">
                 Judul tugas <span className="text-red-500">*</span>
@@ -681,7 +695,6 @@ const FormTugasDosen = () => {
               />
             </div>
 
-            {/* Field Deskripsi Tugas dengan Toolbar */}
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-gray-700">
                 Deskripsi tugas <span className="text-red-500">*</span>
@@ -702,9 +715,7 @@ const FormTugasDosen = () => {
               )}
             </div>
 
-            {/* Row: Tanggal Deadline & Jam Deadline */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Tanggal Deadline */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-gray-700">
                   Tanggal deadline <span className="text-red-500">*</span>
@@ -720,12 +731,11 @@ const FormTugasDosen = () => {
                   />
                   <Calendar 
                     className="w-4 h-4 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 cursor-pointer hover:text-[#4F46E5] transition-colors" 
-                    onClick={() => dateInputRef.current?.showPicker?.()}
+                    onClick={() => dateInputRef.current && dateInputRef.current.showPicker && dateInputRef.current.showPicker()}
                   />
                 </div>
               </div>
 
-              {/* Jam Deadline */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-gray-700">
                   Jam deadline <span className="text-red-500">*</span>
@@ -741,7 +751,7 @@ const FormTugasDosen = () => {
                   />
                   <Clock 
                     className="w-4 h-4 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 cursor-pointer hover:text-[#4F46E5] transition-colors" 
-                    onClick={() => timeInputRef.current?.showPicker?.()}
+                    onClick={() => timeInputRef.current && timeInputRef.current.showPicker && timeInputRef.current.showPicker()}
                   />
                 </div>
               </div>
@@ -751,12 +761,18 @@ const FormTugasDosen = () => {
 
           {/* Card 2: Lampiran Tugas */}
           <div className="bg-white rounded-2xl border border-gray-100 p-5 sm:p-6 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
-            <div>
-              <h2 className="text-sm font-bold text-gray-900">Lampiran tugas</h2>
-              <p className="text-xs text-gray-400 mt-0.5">Tambahkan panduan atau berkas pendukung.</p>
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-bold text-gray-900">Lampiran tugas</h2>
+                <p className="text-xs text-gray-400 mt-0.5">Tambahkan panduan atau berkas pendukung (bisa lebih dari satu).</p>
+              </div>
+              {files.length > 0 && (
+                <span className="px-2.5 py-1 bg-[#EEF2FF] text-[#4F46E5] text-[11px] font-semibold rounded-lg">
+                  {files.length} lampiran
+                </span>
+              )}
             </div>
 
-            {/* Pilihan jenis lampiran */}
             <div className="inline-flex p-1 bg-[#f8f9fa] border border-gray-100 rounded-xl">
               <button
                 type="button"
@@ -784,7 +800,6 @@ const FormTugasDosen = () => {
               </button>
             </div>
 
-            {/* Hidden File Input */}
             <input 
               type="file" 
               ref={fileInputRef} 
@@ -794,9 +809,8 @@ const FormTugasDosen = () => {
             />
 
             {lampiranTab === 'dokumen' ? (
-            /* Dropzone Upload Box */
             <div 
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => fileInputRef.current && fileInputRef.current.click()}
               className="border-2 border-dashed border-[#E0E7FF] bg-[#f8f9fa] hover:bg-[#EEF2FF]/40 rounded-2xl p-6 text-center transition-colors cursor-pointer"
             >
               <div className="flex flex-col items-center justify-center">
@@ -804,7 +818,7 @@ const FormTugasDosen = () => {
                   <UploadCloud className="w-5 h-5" />
                 </div>
                 <p className="text-xs font-semibold text-[#4F46E5]">
-                  Klik untuk unggah atau tarik berkas ke sini
+                  Klik untuk unggah atau pilih beberapa berkas sekaligus
                 </p>
                 <p className="text-[11px] text-gray-400 mt-1">
                   PDF, DOCX, PNG • Maksimal 20 MB per berkas
@@ -812,7 +826,6 @@ const FormTugasDosen = () => {
               </div>
             </div>
             ) : (
-            /* Input Link Google Drive */
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-gray-700">
                 Link Google Drive
@@ -854,49 +867,55 @@ const FormTugasDosen = () => {
             </div>
             )}
 
-            {/* List Berkas Terlampir */}
             {files.length > 0 && (
               <div className="space-y-2 pt-1">
-                {files.map((file, idx) => (
-                  <div 
-                    key={idx}
-                    className="flex items-center justify-between p-3.5 bg-[#f8f9fa] border border-gray-100 rounded-xl"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="p-2 bg-[#EEF2FF] text-[#4F46E5] rounded-lg shrink-0">
-                        {file.url ? <LinkIcon className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-gray-800 truncate">{file.name}</p>
-                        <p className="text-[10px] text-gray-400 mt-0.5">
-                          {file.url ? 'Link Google Drive' : `${file.type} • ${file.size}`}
-                        </p>
+                {files.map((file, idx) => {
+                  const isGdrive = file.type === 'GDRIVE';
+                  return (
+                    <div 
+                      key={idx}
+                      className="flex items-center justify-between p-3.5 bg-[#f8f9fa] border border-gray-100 rounded-xl"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="p-2 bg-[#EEF2FF] text-[#4F46E5] rounded-lg shrink-0">
+                          {isGdrive ? <LinkIcon className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-gray-800 truncate">{file.name}</p>
+                          <p className="text-[10px] text-gray-400 mt-0.5">
+                            {isGdrive
+                              ? 'Link Google Drive'
+                              : file.isExisting
+                              ? file.size || file.type
+                              : `${file.type} • ${file.size}`}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 text-xs font-semibold text-[#4F46E5] shrink-0">
+                        {file.url && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => window.open(resolveFileUrl(file.url), '_blank', 'noopener,noreferrer')}
+                              className="hover:underline cursor-pointer"
+                            >
+                              Buka
+                            </button>
+                            <span className="text-gray-300">·</span>
+                          </>
+                        )}
+                        <button 
+                          type="button" 
+                          onClick={() => handleRemoveFile(idx)}
+                          className="text-gray-400 hover:text-red-600 hover:underline cursor-pointer"
+                        >
+                          Hapus
+                        </button>
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-3 text-xs font-semibold text-[#4F46E5] shrink-0">
-                      {file.url && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => window.open(resolveFileUrl(file.url), '_blank', 'noopener,noreferrer')}
-                            className="hover:underline cursor-pointer"
-                          >
-                            Buka
-                          </button>
-                          <span className="text-gray-300">·</span>
-                        </>
-                      )}
-                      <button 
-                        type="button" 
-                        onClick={() => handleRemoveFile(idx)}
-                        className="text-gray-400 hover:text-red-600 hover:underline cursor-pointer"
-                      >
-                        Hapus
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -906,24 +925,21 @@ const FormTugasDosen = () => {
         {/* Kolom Kanan: Pengaturan Tugas, Info Box & Aksi */}
         <div className="lg:col-span-4 space-y-6">
           
-          {/* Card 1: Pengaturan Tugas */}
           <div className="bg-white rounded-2xl border border-gray-100 p-5 sm:p-6 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
             <h2 className="text-sm font-bold text-gray-900">Pengaturan tugas</h2>
 
-            {/* Kelas Peserta */}
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-gray-700">Kelas peserta</label>
               <div className="flex items-center justify-between bg-[#f8f9fa] border border-gray-200/80 rounded-xl px-3.5 py-2.5 text-xs text-gray-700">
                 <span className="font-medium">
                   {selectedCourse
-                    ? `${selectedCourse.kelas} · ${selectedCourse.enrolledStudents?.length ?? 0} mahasiswa`
+                    ? `${selectedCourse.kelas} · ${(selectedCourse.enrolledStudents && selectedCourse.enrolledStudents.length) || 0} mahasiswa`
                     : 'Belum ada kelas dipilih'}
                 </span>
                 <Users className="w-4 h-4 text-gray-400" />
               </div>
             </div>
 
-            {/* Nilai Maksimal */}
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-gray-700">Nilai maksimal</label>
               <input
@@ -935,7 +951,41 @@ const FormTugasDosen = () => {
               />
             </div>
 
-            {/* Status Visibilitas */}
+            <div className="space-y-1.5 pt-1">
+              <label className="block text-xs font-semibold text-gray-700">
+                Teks / deskripsi pengumpulan
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setWajibTeks(false)}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    !wajibTeks
+                      ? 'border-[#4F46E5] bg-[#EEF2FF]/70 text-[#4F46E5]'
+                      : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <span>Opsional</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWajibTeks(true)}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    wajibTeks
+                      ? 'border-[#4F46E5] bg-[#EEF2FF]/70 text-[#4F46E5]'
+                      : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <span>Wajib diisi</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-gray-400 leading-relaxed">
+                {wajibTeks
+                  ? 'Mahasiswa wajib mengisi jawaban/deskripsi detail saat mengumpulkan berkas, tautan, maupun teks.'
+                  : 'Kolom teks selalu tersedia bagi mahasiswa sebagai catatan tambahan atau jawaban langsung.'}
+              </p>
+            </div>
+
             <div className="pt-2">
               <span className="inline-block px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#EAF8F1] text-[#10B981]">
                 {isEditMode ? 'Terlihat oleh mahasiswa' : 'Siap diterbitkan'}
@@ -948,7 +998,6 @@ const FormTugasDosen = () => {
             </div>
           </div>
 
-          {/* Card 2: Box Pemberitahuan / Peringatan */}
           {isEditMode ? (
             <div className="bg-[#FEF3C7]/60 border border-[#FDE68A] rounded-2xl p-4 flex items-start gap-3 shadow-xs">
               <AlertCircle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
@@ -971,7 +1020,6 @@ const FormTugasDosen = () => {
             </div>
           )}
 
-          {/* Card 3: Tombol Aksi Simpan / Buat */}
           <div className="bg-white rounded-2xl border border-gray-100 p-5 sm:p-6 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-3">
             <h2 className="text-sm font-bold text-gray-900 mb-2">
               {isEditMode ? 'Simpan perubahan' : 'Aksi tugas'}

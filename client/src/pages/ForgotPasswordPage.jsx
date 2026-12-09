@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   Send,
 } from "lucide-react";
-import campusImage from "../assets/hero.png";
+import campusImage from "../assets/campusimage.png";
 import authService from "../services/authService";
 
 export default function ForgotPasswordPage() {
